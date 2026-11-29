@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 
+import ConfirmarConclusao from '../components/ConfirmarConclusao';
+import EtapaFeita from '../components/EtapaFeita';
+import { lerEtapasConcluidas } from '../services/progressoEtapas';
 import PainelLayout from '../components/PainelLayout';
 import type { DestinoMenu } from '../components/PainelLayout';
 import {
@@ -250,6 +253,9 @@ export default function EtapaComprovacaoPerda({
   const [arrastando, setArrastando] = useState('');
   const [aviso, setAviso] = useState('');
   const [etapaConcluida, setEtapaConcluida] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [concluidasAntes] = useState(lerEtapasConcluidas);
+  const [concluiuAgora, setConcluiuAgora] = useState(false);
   const [respostas] = useState(lerRespostasAtivas);
 
   const seletores = useRef<Record<string, HTMLInputElement | null>>({});
@@ -477,6 +483,7 @@ export default function EtapaComprovacaoPerda({
 
     aoEtapaConcluida?.();
     setEtapaConcluida(true);
+    setConcluiuAgora(true);
   }
 
   function irParaTrilha() {
@@ -745,15 +752,24 @@ export default function EtapaComprovacaoPerda({
               {tituloProxima ? ` (${tituloProxima})` : ''} será liberada.
             </p>
 
-            <button
-              type="button"
-              className="etapa-concluir-botao"
-              disabled={faltam > 0}
-              onClick={concluirEtapa}
-            >
-              {faltam > 0 && <IconeCadeado />}
-              Concluir etapa {numeroEtapa}
-            </button>
+            {(concluiuAgora || concluidasAntes.includes(CHAVE_ETAPA)) &&
+            faltam === 0 ? (
+              <EtapaFeita
+                numeroEtapa={numeroEtapa}
+                numeroProxima={numeroProxima}
+                aoAvancar={comecarProximaEtapa}
+              />
+            ) : (
+              <button
+                type="button"
+                className="etapa-concluir-botao"
+                disabled={faltam > 0}
+                onClick={() => setConfirmando(true)}
+              >
+                {faltam > 0 && <IconeCadeado />}
+                Concluir etapa {numeroEtapa}
+              </button>
+            )}
 
             <span className="etapa-concluir-info">
               {faltam > 0
@@ -772,6 +788,19 @@ export default function EtapaComprovacaoPerda({
           </section>
         </aside>
       </main>
+
+      {confirmando && (
+        <ConfirmarConclusao
+          numeroEtapa={numeroEtapa}
+          numeroProxima={numeroProxima}
+          tituloProxima={tituloProxima}
+          aoRevisar={() => setConfirmando(false)}
+          aoConfirmar={() => {
+            setConfirmando(false);
+            concluirEtapa();
+          }}
+        />
+      )}
 
       {etapaConcluida && (
         <div

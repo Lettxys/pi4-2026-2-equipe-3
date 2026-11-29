@@ -367,6 +367,7 @@ function App() {
           aoSair={deslogar}
           aoNavegar={navegar}
           irParaEtapa={() => irPara('etapa-identificacao')}
+          abrirEtapa={abrirEtapa}
         />
       )}
 

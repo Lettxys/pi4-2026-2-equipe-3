@@ -4,16 +4,27 @@ import type { ChangeEvent, DragEvent } from 'react';
 import PainelLayout from '../components/PainelLayout';
 import type { DestinoMenu } from '../components/PainelLayout';
 import {
+  atualizarEmissao,
   listarDocumentosDaEtapa,
   paraArquivo,
   salvarDocumento,
 } from '../services/documentosSalvos';
+import { lerEtapasConcluidas } from '../services/progressoEtapas';
 import { montarPerfil, proximaEtapaComTela } from '../services/regrasPerfil';
 import type { ChaveEtapaPerfil } from '../services/regrasPerfil';
 import { lerRespostasAtivas } from '../services/respostasPerfil';
+import {
+  DIAS_COMPROVANTE,
+  dataDeHoje,
+  erroDeValidade,
+  exigeData,
+  faltaData,
+  formatarEmissao,
+} from '../services/validadeDocumentos';
 
 import './EtapaIdentificacao.css';
 import './EtapaConcluida.css';
+import './EtapaConfirmacao.css';
 
 interface EtapaIdentificacaoProps {
   aoSair: () => void | Promise<void>;
@@ -221,6 +232,20 @@ function IconeSeta() {
   );
 }
 
+function IconeTriangulo() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.3v.01"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function IconeSetaDireita() {
   return (
     <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -261,6 +286,10 @@ export default function EtapaIdentificacao({
   const [arrastando, setArrastando] = useState('');
   const [aviso, setAviso] = useState('');
   const [etapaConcluida, setEtapaConcluida] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [jaConcluida, setJaConcluida] = useState(() =>
+    lerEtapasConcluidas().includes(CHAVE_ETAPA)
+  );
   const [respostas] = useState(lerRespostasAtivas);
 
   const seletores = useRef<Record<string, HTMLInputElement | null>>({});
@@ -299,6 +328,7 @@ export default function EtapaIdentificacao({
             status: 'conferido',
             progresso: 100,
             arquivo: paraArquivo(salvo),
+            emitidoEm: salvo.emitidoEm,
             erro: '',
           };
         })
@@ -320,7 +350,7 @@ export default function EtapaIdentificacao({
   }, []);
 
   useEffect(() => {
-    if (!etapaConcluida) {
+    if (!etapaConcluida && !confirmando) {
       return;
     }
 
@@ -329,6 +359,7 @@ export default function EtapaIdentificacao({
     function aoTeclar(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setEtapaConcluida(false);
+        setConfirmando(false);
       }
     }
 
@@ -337,12 +368,34 @@ export default function EtapaIdentificacao({
     return () => {
       window.removeEventListener('keydown', aoTeclar);
     };
-  }, [etapaConcluida]);
+  }, [etapaConcluida, confirmando]);
 
-  const conferidos = documentos.filter((doc) => doc.status === 'conferido').length;
+  const avaliados = documentos.map((doc) => {
+    const enviado = doc.status === 'conferido';
+    const aguardandoData =
+      enviado && faltaData(CHAVE_ETAPA, doc.id, doc.emitidoEm);
+    const erroData = enviado
+      ? erroDeValidade(CHAVE_ETAPA, doc.id, doc.emitidoEm)
+      : '';
+    const situacao: StatusDocumento = erroData
+      ? 'erro'
+      : aguardandoData
+        ? 'pendente'
+        : doc.status;
+
+    return { ...doc, aguardandoData, erroData, situacao };
+  });
+
+  const conferidos = avaliados.filter((doc) => doc.situacao === 'conferido').length;
   const total = documentos.length;
   const porcentagem = Math.round((conferidos / total) * 100);
   const faltam = total - conferidos;
+  const comErro = avaliados.filter((doc) => doc.erroData);
+  const semEnvio = avaliados.filter(
+    (doc) => doc.status !== 'conferido' || doc.aguardandoData
+  ).length;
+  const podeConcluir = semEnvio === 0;
+  const mostrarConcluida = jaConcluida && podeConcluir;
 
   function atualizarDocumento(id: string, mudancas: Partial<Documento>) {
     setDocumentos((atual) =>
@@ -376,6 +429,7 @@ export default function EtapaIdentificacao({
       status: 'enviando',
       progresso: 0,
       arquivo,
+      emitidoEm: undefined,
       erro: '',
     });
 
@@ -390,7 +444,9 @@ export default function EtapaIdentificacao({
 
         const titulo =
           DOCUMENTOS_INICIAIS.find((doc) => doc.id === id)?.titulo ?? 'Documento';
-        mostrarAviso(`${titulo} conferido`);
+        if (!exigeData(CHAVE_ETAPA, id)) {
+          mostrarAviso(`${titulo} conferido`);
+        }
 
         void salvarDocumento({
           etapa: CHAVE_ETAPA,
@@ -481,12 +537,32 @@ export default function EtapaIdentificacao({
     window.open(endereco, '_blank', 'noopener');
   }
 
+  function informarData(id: string, titulo: string, emitidoEm: string) {
+    atualizarDocumento(id, { emitidoEm });
+    void atualizarEmissao(CHAVE_ETAPA, id, emitidoEm);
+
+    if (
+      !faltaData(CHAVE_ETAPA, id, emitidoEm) &&
+      !erroDeValidade(CHAVE_ETAPA, id, emitidoEm)
+    ) {
+      mostrarAviso(`${titulo} conferido`);
+    }
+  }
+
+  function pedirConfirmacao() {
+    if (podeConcluir) {
+      setConfirmando(true);
+    }
+  }
+
   function concluirEtapa() {
-    if (faltam > 0) {
+    if (!podeConcluir) {
       return;
     }
 
+    setConfirmando(false);
     aoEtapaConcluida?.();
+    setJaConcluida(true);
     setEtapaConcluida(true);
   }
 
@@ -585,10 +661,10 @@ export default function EtapaIdentificacao({
           </div>
 
           <div className="etapa-documentos">
-            {documentos.map((doc) => (
+            {avaliados.map((doc) => (
               <article
                 key={doc.id}
-                className={`etapa-doc etapa-doc-${doc.status}`}
+                className={`etapa-doc etapa-doc-${doc.situacao}`}
               >
                 <div className="etapa-doc-icone">
                   <IconeDocumento />
@@ -600,9 +676,9 @@ export default function EtapaIdentificacao({
                     <p>{doc.descricao}</p>
                   </div>
 
-                  <span className={`etapa-selo etapa-selo-${doc.status}`}>
-                    {doc.status === 'conferido' && <IconeCheckPequeno />}
-                    {textoStatus[doc.status]}
+                  <span className={`etapa-selo etapa-selo-${doc.situacao}`}>
+                    {doc.situacao === 'conferido' && <IconeCheckPequeno />}
+                    {doc.aguardandoData ? 'Informe a data' : textoStatus[doc.situacao]}
                   </span>
                 </div>
 
@@ -612,13 +688,14 @@ export default function EtapaIdentificacao({
                       seletores.current[doc.id] = elemento;
                     }}
                     type="file"
+                    accept=".pdf,.jpg,.jpeg,.png"
                     className="etapa-arquivo-oculto"
                     onChange={(event) => aoEscolherArquivo(doc.id, event)}
                     tabIndex={-1}
                     aria-hidden="true"
                   />
 
-                  {doc.status === 'conferido' && doc.arquivo && (
+                  {doc.status === 'conferido' && !doc.erroData && doc.arquivo && (
                     <div className="etapa-arquivo">
                       <span className="etapa-arquivo-check">
                         <IconeCheckCirculo />
@@ -628,9 +705,9 @@ export default function EtapaIdentificacao({
                         {doc.arquivo.name} · {formatarTamanho(doc.arquivo.size)}
                       </span>
 
-                      {doc.emitidoEm && (
+                      {doc.emitidoEm && !doc.aguardandoData && (
                         <span className="etapa-arquivo-data">
-                          Emitido em {doc.emitidoEm}
+                          Emitido em {formatarEmissao(doc.emitidoEm)}
                         </span>
                       )}
 
@@ -649,6 +726,41 @@ export default function EtapaIdentificacao({
                       >
                         Substituir
                       </button>
+                    </div>
+                  )}
+
+                  {doc.erroData && (
+                    <div className="etapa-erro-caixa" role="alert">
+                      <IconeAlerta />
+                      <p>{doc.erroData}</p>
+                    </div>
+                  )}
+
+                  {(doc.aguardandoData || doc.erroData) && (
+                    <div className="etapa-data-linha">
+                      {doc.erroData && (
+                        <button
+                          type="button"
+                          className="etapa-botao-outro"
+                          onClick={() => abrirSeletor(doc.id)}
+                        >
+                          Enviar outro arquivo
+                        </button>
+                      )}
+
+                      <label
+                        className={`etapa-data${doc.erroData ? ' invalida' : ''}`}
+                      >
+                        Data de emissão
+                        <input
+                          type="date"
+                          value={doc.emitidoEm ?? ''}
+                          max={dataDeHoje()}
+                          onChange={(event) =>
+                            informarData(doc.id, doc.titulo, event.target.value)
+                          }
+                        />
+                      </label>
                     </div>
                   )}
 
@@ -751,24 +863,45 @@ export default function EtapaIdentificacao({
             <h2>Concluir etapa</h2>
 
             <p>
-              Quando os {total} documentos estiverem conferidos, a etapa {numeroProxima}
-              {tituloProxima ? ` (${tituloProxima})` : ''} será liberada.
+              {mostrarConcluida
+                ? `A etapa ${numeroProxima}${tituloProxima ? ` (${tituloProxima})` : ''} já está liberada.`
+                : `Quando os ${total} documentos estiverem conferidos, a etapa ${numeroProxima}${tituloProxima ? ` (${tituloProxima})` : ''} será liberada.`}
             </p>
 
-            <button
-              type="button"
-              className="etapa-concluir-botao"
-              disabled={faltam > 0}
-              onClick={concluirEtapa}
-            >
-              {faltam > 0 && <IconeCadeado />}
-              Concluir etapa {numeroEtapa}
-            </button>
+            {mostrarConcluida ? (
+              <>
+                <div className="etapa-feita" role="status">
+                  <IconeCheckCirculo />
+                  Etapa {numeroEtapa} concluída
+                </div>
+
+                <button
+                  type="button"
+                  className="etapa-concluir-botao"
+                  onClick={comecarProximaEtapa}
+                >
+                  Ir para a etapa {numeroProxima}
+                  <IconeSetaDireita />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="etapa-concluir-botao"
+                disabled={!podeConcluir}
+                onClick={pedirConfirmacao}
+              >
+                {!podeConcluir && <IconeCadeado />}
+                Concluir etapa {numeroEtapa}
+              </button>
+            )}
 
             <span className="etapa-concluir-info">
-              {faltam > 0
-                ? `Faltam ${faltam} ${faltam === 1 ? 'documento' : 'documentos'}`
-                : 'Todos os documentos conferidos'}
+              {!podeConcluir
+                ? `${faltam === 1 ? 'Falta' : 'Faltam'} ${faltam} ${faltam === 1 ? 'documento' : 'documentos'}`
+                : comErro.length > 0
+                  ? `${comErro.length} ${comErro.length === 1 ? 'documento precisa' : 'documentos precisam'} de correção`
+                  : 'Todos os documentos conferidos'}
             </span>
           </section>
 
@@ -782,6 +915,90 @@ export default function EtapaIdentificacao({
           </section>
         </aside>
       </main>
+
+      {confirmando && (
+        <div
+          className="etapa-concluida-overlay"
+          onClick={() => setConfirmando(false)}
+        >
+          <section
+            className="etapa-confirmar-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="etapa-confirmar-titulo"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span
+              className={`etapa-confirmar-icone${comErro.length > 0 ? ' alerta' : ''}`}
+            >
+              {comErro.length > 0 ? <IconeTriangulo /> : <IconeCheckGrande />}
+            </span>
+
+            <h2 id="etapa-confirmar-titulo">
+              {comErro.length > 0
+                ? 'Concluir mesmo assim?'
+                : `Concluir a etapa ${numeroEtapa}?`}
+            </h2>
+
+            {comErro.length > 0 ? (
+              <>
+                <div className="etapa-confirmar-alerta">
+                  <IconeAlerta />
+                  <p>
+                    <strong>
+                      {comErro.length === 1
+                        ? '1 documento precisa ser corrigido:'
+                        : `${comErro.length} documentos precisam ser corrigidos:`}
+                    </strong>{' '}
+                    {comErro
+                      .map((doc) =>
+                        (doc.emitidoEm ?? '') > dataDeHoje()
+                          ? `${doc.titulo} (data de emissão no futuro)`
+                          : `${doc.titulo} (emitido há mais de ${DIAS_COMPROVANTE} dias)`
+                      )
+                      .join(', ')}
+                    .
+                  </p>
+                </div>
+
+                <p>
+                  Você pode concluir agora e corrigir depois pela página{' '}
+                  <strong>Documentos</strong>. O dossiê só fica pronto quando
+                  tudo estiver conferido.
+                </p>
+              </>
+            ) : (
+              <p>
+                Confira se não há nada para alterar. Ao concluir, a{' '}
+                <strong>
+                  etapa {numeroProxima}
+                  {tituloProxima ? ` · ${tituloProxima}` : ''}
+                </strong>{' '}
+                será liberada. Você ainda poderá editar os documentos depois.
+              </p>
+            )}
+
+            <div className="etapa-confirmar-acoes">
+              <button
+                type="button"
+                className="etapa-concluida-secundario"
+                onClick={() => setConfirmando(false)}
+              >
+                {comErro.length > 0 ? 'Corrigir agora' : 'Revisar'}
+              </button>
+
+              <button
+                ref={botaoEtapa2}
+                type="button"
+                className="etapa-concluida-primario"
+                onClick={concluirEtapa}
+              >
+                {comErro.length > 0 ? 'Concluir mesmo assim' : 'Concluir etapa'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {etapaConcluida && (
         <div
@@ -804,7 +1021,9 @@ export default function EtapaIdentificacao({
             </h2>
 
             <p className="etapa-concluida-texto">
-              Seus documentos pessoais foram conferidos.
+              {comErro.length > 0
+                ? 'Há documento para corrigir na página Documentos.'
+                : 'Seus documentos pessoais foram conferidos.'}
               <br />
               <strong>
                 Etapa {numeroProxima}

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
+import ConfirmarConclusao from '../components/ConfirmarConclusao';
+import EtapaFeita from '../components/EtapaFeita';
+import { lerEtapasConcluidas } from '../services/progressoEtapas';
 import PainelLayout from '../components/PainelLayout';
 import type { DestinoMenu } from '../components/PainelLayout';
 import { buscarUsuarioLogado, temToken } from '../services/api';
@@ -254,6 +257,9 @@ export default function EtapaVeiculo({
   const [erroProposta, setErroProposta] = useState('');
   const [arrastando, setArrastando] = useState(false);
   const [etapaConcluida, setEtapaConcluida] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [concluidasAntes] = useState(lerEtapasConcluidas);
+  const [concluiuAgora, setConcluiuAgora] = useState(false);
   const [chaveRascunho, setChaveRascunho] = useState<string | null>(null);
   const [respostas] = useState(lerRespostasAtivas);
   const inputProposta = useRef<HTMLInputElement>(null);
@@ -419,6 +425,7 @@ export default function EtapaVeiculo({
     if (chaveRascunho) salvarRascunho(chaveRascunho, dados);
     aoEtapaConcluida?.();
     setEtapaConcluida(true);
+    setConcluiuAgora(true);
   }
 
   function irParaTrilha() {
@@ -756,16 +763,39 @@ export default function EtapaVeiculo({
             </section>
 
             <section className="etapa5-concluir-card">
-              <button type="button" disabled={!podeConcluir} onClick={concluirEtapa}>
-                Concluir etapa {numeroEtapa}
-                <IconeSetaDireita />
-              </button>
+              {(concluiuAgora || concluidasAntes.includes(CHAVE_ETAPA)) &&
+              podeConcluir ? (
+                <EtapaFeita
+                  numeroEtapa={numeroEtapa}
+                  numeroProxima={numeroProxima}
+                  aoAvancar={comecarProximaEtapa}
+                />
+              ) : (
+                <button type="button" disabled={!podeConcluir} onClick={() => setConfirmando(true)}>
+                  Concluir etapa {numeroEtapa}
+                  <IconeSetaDireita />
+                </button>
+              )}
 
               <span>{mensagemConcluir}</span>
             </section>
           </aside>
         </div>
       </div>
+
+      {confirmando && (
+        <ConfirmarConclusao
+          numeroEtapa={numeroEtapa}
+          numeroProxima={numeroProxima}
+          tituloProxima={tituloProxima}
+          editavel="os dados do veículo"
+          aoRevisar={() => setConfirmando(false)}
+          aoConfirmar={() => {
+            setConfirmando(false);
+            concluirEtapa();
+          }}
+        />
+      )}
 
       {etapaConcluida && (
         <div

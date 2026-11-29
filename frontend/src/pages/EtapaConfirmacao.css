@@ -1,0 +1,163 @@
+.etapa-data-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.etapa-data-linha .etapa-botao-outro {
+  height: 42px;
+  margin: 0;
+}
+
+.etapa-data {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #17335c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.etapa-data input {
+  box-sizing: border-box;
+  height: 42px;
+  min-width: 190px;
+  padding: 0 12px;
+  color: #17335c;
+  font-family: inherit;
+  font-size: 14px;
+  background: #fff;
+  border: 1px solid #cfe3e0;
+  border-radius: 10px;
+}
+
+.etapa-data.invalida input {
+  border-color: #d93d42;
+}
+
+.etapa-confirmar-modal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 32px 34px;
+  color: #2f5a8f;
+  text-align: center;
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 20px 50px rgba(27, 54, 93, 0.35);
+}
+
+.etapa-confirmar-icone {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  color: #16a095;
+  background: #d9f2ee;
+  border-radius: 50%;
+}
+
+.etapa-confirmar-icone.alerta {
+  color: #e8921f;
+  background: #fdf0dc;
+}
+
+.etapa-confirmar-icone svg {
+  width: 24px;
+  height: 24px;
+}
+
+.etapa-confirmar-modal h2 {
+  margin: 20px 0 0;
+  color: #17335c;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.etapa-confirmar-modal > p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.etapa-confirmar-modal > p strong {
+  color: #17335c;
+}
+
+.etapa-confirmar-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  color: #17335c;
+  text-align: left;
+  background: #fff7ea;
+  border: 1px solid #eda23a;
+  border-radius: 10px;
+}
+
+.etapa-confirmar-alerta svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #d93d42;
+}
+
+.etapa-confirmar-alerta p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.etapa-confirmar-acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 22px;
+}
+
+@media (max-width: 480px) {
+  .etapa-confirmar-modal {
+    padding: 24px 18px;
+  }
+
+  .etapa-confirmar-acoes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.etapa-feita {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px;
+  color: #1f7a50;
+  font-size: 15px;
+  font-weight: 600;
+  background: #e7f6ee;
+  border: 1px solid #1f9d63;
+  border-radius: 11px;
+}
+
+.etapa-feita svg {
+  width: 20px;
+  height: 20px;
+}
+
+.etapa-ir {
+  width: 100%;
+  margin-top: 12px;
+}

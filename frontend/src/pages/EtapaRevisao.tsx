@@ -17,6 +17,7 @@ import {
   lerRespostasAtivas,
   lerUsuarioAtivo,
 } from '../services/respostasPerfil';
+import { erroDeValidade, faltaData } from '../services/validadeDocumentos';
 
 import './EtapaRevisao.css';
 
@@ -200,12 +201,21 @@ export default function EtapaRevisao({
         const temTela = ETAPAS_COM_TELA.includes(etapa.chave);
         const concluida = equivalentes.some((chave) => concluidas.includes(chave));
 
+        const comProblema = docs.filter(
+          (documento) =>
+            faltaData(documento.etapa, documento.documentoId, documento.emitidoEm) ||
+            erroDeValidade(documento.etapa, documento.documentoId, documento.emitidoEm)
+        ).length;
+
         let status: StatusLinha;
         let detalhe: string;
 
         if (!temTela) {
           status = 'indisponivel';
           detalhe = 'Etapa ainda não disponível no sistema';
+        } else if (comProblema > 0) {
+          status = 'pendente';
+          detalhe = plural(comProblema, 'documento precisa de correção', 'documentos precisam de correção');
         } else if (concluida) {
           status = 'ok';
           detalhe =

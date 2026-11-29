@@ -74,6 +74,7 @@ export default function PainelLayout({
   children,
 }: PainelLayoutProps) {
   const [menuAberto, setMenuAberto] = useState(false);
+  const [lateralAberta, setLateralAberta] = useState(false);
   const [nivelFonte, setNivelFonte] = useState(1);
   const [editando, setEditando] = useState(false);
   const [etapaSenha, setEtapaSenha] = useState<'codigo' | 'nova' | null>(null);
@@ -148,8 +149,27 @@ export default function PainelLayout({
     };
   }, [menuAberto]);
 
+  useEffect(() => {
+    if (!lateralAberta) {
+      return;
+    }
+
+    function aoTeclar(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setLateralAberta(false);
+      }
+    }
+
+    document.addEventListener('keydown', aoTeclar);
+
+    return () => {
+      document.removeEventListener('keydown', aoTeclar);
+    };
+  }, [lateralAberta]);
+
   function navegar(destino: DestinoMenu) {
     setMenuAberto(false);
+    setLateralAberta(false);
 
     if (aoNavegar) {
       aoNavegar(destino);
@@ -213,6 +233,19 @@ export default function PainelLayout({
       style={{ '--escala-conteudo': ESCALAS_FONTE[nivelFonte] } as CSSProperties}
     >
       <header className="overview-header">
+        <button
+          type="button"
+          className="overview-hamburguer"
+          aria-label="Abrir menu"
+          aria-expanded={lateralAberta}
+          aria-controls="overview-lateral"
+          onClick={() => setLateralAberta(true)}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </button>
+
         <div className="overview-logo">isenta+</div>
 
         <div className="overview-breadcrumb">
@@ -337,7 +370,26 @@ export default function PainelLayout({
       </header>
 
       <div className="overview-layout">
-        <aside className="overview-sidebar">
+        {lateralAberta && (
+          <div
+            className="overview-lateral-fundo"
+            onClick={() => setLateralAberta(false)}
+          />
+        )}
+
+        <aside
+          id="overview-lateral"
+          className={`overview-sidebar${lateralAberta ? ' aberta' : ''}`}
+        >
+          <button
+            type="button"
+            className="overview-lateral-fechar"
+            aria-label="Fechar menu"
+            onClick={() => setLateralAberta(false)}
+          >
+            ×
+          </button>
+
           <nav className="overview-menu" aria-label="Menu principal">
             <button
               type="button"

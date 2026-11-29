@@ -273,3 +273,15 @@
 .login-modal::-webkit-scrollbar-thumb:hover {
   background: #1a9e94;
 }
+
+@media (max-width: 480px) {
+  .login-overlay {
+    box-sizing: border-box;
+    padding: 16px;
+  }
+
+  .login-modal {
+    box-sizing: border-box;
+    padding: 28px 20px;
+  }
+}

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
+import ConfirmarConclusao from '../components/ConfirmarConclusao';
+import EtapaFeita from '../components/EtapaFeita';
+import { lerEtapasConcluidas } from '../services/progressoEtapas';
 import PainelLayout from '../components/PainelLayout';
 import type { DestinoMenu } from '../components/PainelLayout';
 import {
@@ -298,6 +301,9 @@ export default function EtapaCondutores({
   const [erro, setErro] = useState('');
 
   const [etapaConcluida, setEtapaConcluida] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [concluidasAntes] = useState(lerEtapasConcluidas);
+  const [concluiuAgora, setConcluiuAgora] = useState(false);
   const botaoProximaEtapa = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -468,6 +474,7 @@ export default function EtapaCondutores({
 
     setErro('');
     setEtapaConcluida(true);
+    setConcluiuAgora(true);
     aoEtapaConcluida?.();
   }
 
@@ -600,15 +607,24 @@ export default function EtapaCondutores({
               {tituloProxima ? ` (${tituloProxima})` : ''} será liberada.
             </p>
 
-            <button
-              type="button"
-              className="etapa-concluir-botao"
-              disabled={erros.length > 0}
-              onClick={handleConcluir}
-            >
-              {erros.length > 0 && <IconeCadeado />}
-              Concluir etapa {numeroEtapa}
-            </button>
+            {(concluiuAgora || concluidasAntes.includes(chaveEtapa)) &&
+            erros.length === 0 ? (
+              <EtapaFeita
+                numeroEtapa={numeroEtapa}
+                numeroProxima={numeroProxima}
+                aoAvancar={comecarProximaEtapa}
+              />
+            ) : (
+              <button
+                type="button"
+                className="etapa-concluir-botao"
+                disabled={erros.length > 0}
+                onClick={() => setConfirmando(true)}
+              >
+                {erros.length > 0 && <IconeCadeado />}
+                Concluir etapa {numeroEtapa}
+              </button>
+            )}
 
             <span className="etapa-concluir-info">
               {erros.length === 0
@@ -628,6 +644,19 @@ export default function EtapaCondutores({
           </section>
         </aside>
       </main>
+
+      {confirmando && (
+        <ConfirmarConclusao
+          numeroEtapa={numeroEtapa}
+          numeroProxima={numeroProxima}
+          tituloProxima={tituloProxima}
+          aoRevisar={() => setConfirmando(false)}
+          aoConfirmar={() => {
+            setConfirmando(false);
+            handleConcluir();
+          }}
+        />
+      )}
 
       {etapaConcluida && (
         <div

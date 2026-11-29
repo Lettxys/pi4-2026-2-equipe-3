@@ -178,7 +178,7 @@ export default function Calculadora({ voltarInicio, abrirLogin, abrirQuiz }: Cal
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-6 pt-12 pb-16">
+      <main className="relative z-10 mx-auto max-w-6xl px-4 pt-8 pb-12 sm:px-6 sm:pt-12 sm:pb-16">
         <p className="mb-3 flex items-center gap-3 text-xs font-semibold tracking-[0.25em] text-[#1a9e94] uppercase">
           <span className="h-px w-8 bg-[#1a9e94]" /> Ferramenta gratuita
         </p>
@@ -190,8 +190,8 @@ export default function Calculadora({ voltarInicio, abrirLogin, abrirQuiz }: Cal
           IPI e de ICMS representa em valores reais.
         </p>
 
-        <div className="mt-10 grid items-stretch gap-8 lg:grid-cols-2">
-          <section className="rounded-3xl bg-white p-8 shadow-[0_10px_30px_-12px_rgba(27,54,93,0.15)] md:p-10">
+        <div className="mt-10 grid grid-cols-1 items-stretch gap-8 lg:grid-cols-2">
+          <section className="min-w-0 rounded-3xl bg-white p-5 shadow-[0_10px_30px_-12px_rgba(27,54,93,0.15)] sm:p-8 md:p-10">
             <label htmlFor="valor" className={LABEL}>
               Valor do veículo
             </label>
@@ -210,7 +210,7 @@ export default function Calculadora({ voltarInicio, abrirLogin, abrirQuiz }: Cal
                 value={numero(preco)}
                 onChange={alterarValor}
                 aria-invalid={acimaDoTeto}
-                className="w-full bg-transparent text-3xl font-medium outline-none"
+                className="w-full min-w-0 bg-transparent text-3xl font-medium outline-none"
               />
             </div>
             <p className={`mt-2 text-xs ${acimaDoTeto ? 'font-medium text-red-500' : 'text-[#6b7f99]'}`}>
@@ -239,7 +239,7 @@ export default function Calculadora({ voltarInicio, abrirLogin, abrirQuiz }: Cal
                 value={icmsTxt}
                 onChange={alterarIcms}
                 onBlur={() => setIcmsTxt(numero(icmsAliq))}
-                className="w-full bg-transparent text-2xl font-medium outline-none"
+                className="w-full min-w-0 bg-transparent text-2xl font-medium outline-none"
               />
               <span className="text-lg font-semibold text-[#1a9e94]">%</span>
             </div>
@@ -267,13 +267,13 @@ export default function Calculadora({ voltarInicio, abrirLogin, abrirQuiz }: Cal
               </button>
             </section>
           ) : (
-            <section className="flex flex-col rounded-3xl border border-[#bfe3dc] bg-[#e4f4f0] p-8">
+            <section className="flex flex-col rounded-3xl border border-[#bfe3dc] bg-[#e4f4f0] p-5 sm:p-8">
               <p className="text-center text-xs font-semibold tracking-[0.2em] text-[#1a9e94] uppercase">
                 Sua economia total estimada
               </p>
               <p className="mt-3 flex items-start justify-center gap-2 leading-none">
                 <span className="mt-2 text-2xl font-semibold text-[#1a9e94]">R$</span>
-                <span className="text-6xl font-semibold tracking-tight md:text-7xl">
+                <span className="text-5xl font-semibold tracking-tight sm:text-6xl md:text-7xl">
                   {numero(r.total)}
                 </span>
               </p>

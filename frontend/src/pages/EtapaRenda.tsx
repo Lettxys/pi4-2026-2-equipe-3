@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 
+import ConfirmarConclusao from '../components/ConfirmarConclusao';
+import EtapaFeita from '../components/EtapaFeita';
 import PainelLayout from '../components/PainelLayout';
 import type { DestinoMenu } from '../components/PainelLayout';
 import {
@@ -16,7 +18,10 @@ import {
   paraArquivo,
   salvarDocumento,
 } from '../services/documentosSalvos';
-import { marcarEtapaConcluida } from '../services/progressoEtapas';
+import {
+  lerEtapasConcluidas,
+  marcarEtapaConcluida,
+} from '../services/progressoEtapas';
 import { montarPerfil, proximaEtapaComTela } from '../services/regrasPerfil';
 import type { ChaveEtapaPerfil } from '../services/regrasPerfil';
 import { lerRespostasAtivas } from '../services/respostasPerfil';
@@ -189,6 +194,9 @@ export default function EtapaRenda({
   const inputArquivo = useRef<HTMLInputElement>(null);
   const [arquivoSalvo, setArquivoSalvo] = useState<File | null>(null);
   const [etapaConcluida, setEtapaConcluida] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [concluidasAntes] = useState(lerEtapasConcluidas);
+  const [concluiuAgora, setConcluiuAgora] = useState(false);
   const [respostas] = useState(lerRespostasAtivas);
   const botaoProximaEtapa = useRef<HTMLButtonElement | null>(null);
 
@@ -292,6 +300,7 @@ export default function EtapaRenda({
   function limparFeedback() {
     setEtapaConcluida(false);
     setErro('');
+    setConcluiuAgora(false);
   }
 
   function receberArquivo(selecionado: File | undefined) {
@@ -384,6 +393,7 @@ export default function EtapaRenda({
       marcarEtapaConcluida(ETAPA_DOCUMENTOS);
       aoEtapaConcluida?.();
       setEtapaConcluida(true);
+    setConcluiuAgora(true);
     } catch (error) {
       setErro(
         extrairMensagemDeErro(error, 'Não foi possível concluir a etapa. Tente novamente.')
@@ -715,30 +725,54 @@ export default function EtapaRenda({
 
             <section className="etapaRenda-concluir-card">
               <h3>Concluir etapa</h3>
-              <button
-                type="button"
-                disabled={!podeConcluir || enviando}
-                onClick={() => void concluirEtapa()}
-              >
-                {enviando ? (
-                  <span>Enviando...</span>
-                ) : (
-                  <>
-                    {!podeConcluir && <IconeCadeado />}
-                    <span>Concluir etapa {numeroEtapa}</span>
-                  </>
-                )}
-              </button>
+              {(concluiuAgora || concluidasAntes.includes(ETAPA_DOCUMENTOS)) &&
+              !arquivo && !erro ? (
+                <EtapaFeita
+                  numeroEtapa={numeroEtapa}
+                  numeroProxima={numeroProxima}
+                  aoAvancar={comecarProximaEtapa}
+                />
+              ) : (
+                <button
+                  type="button"
+                  disabled={!podeConcluir || enviando}
+                  onClick={() => setConfirmando(true)}
+                >
+                  {enviando ? (
+                    <span>Enviando...</span>
+                  ) : (
+                    <>
+                      {!podeConcluir && <IconeCadeado />}
+                      <span>Concluir etapa {numeroEtapa}</span>
+                    </>
+                  )}
+                </button>
+              )}
               <span
                 className={erro ? 'etapaRenda-erro' : undefined}
                 role={erro ? 'alert' : undefined}
               >
-                {mensagemPendente}
+                {concluiuAgora || concluidasAntes.includes(ETAPA_DOCUMENTOS)
+                  ? erro
+                  : mensagemPendente}
               </span>
             </section>
           </aside>
         </div>
       </div>
+      {confirmando && (
+        <ConfirmarConclusao
+          numeroEtapa={numeroEtapa}
+          numeroProxima={numeroProxima}
+          tituloProxima={tituloProxima}
+          aoRevisar={() => setConfirmando(false)}
+          aoConfirmar={() => {
+            setConfirmando(false);
+            void concluirEtapa();
+          }}
+        />
+      )}
+
       {etapaConcluida && (
         <div
           className="etapa-concluida-overlay"

@@ -11,6 +11,7 @@ export interface DocumentoSalvo {
   tamanho: number;
   tipo: string;
   enviadoEm: string;
+  emitidoEm?: string;
   arquivo: Blob;
 }
 
@@ -103,6 +104,30 @@ export async function salvarDocumento(entrada: EntradaDocumento): Promise<boolea
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function atualizarEmissao(
+  etapa: string,
+  documentoId: string,
+  emitidoEm: string
+): Promise<void> {
+  const usuarioId = lerUsuarioAtivo();
+
+  if (usuarioId === null) {
+    return;
+  }
+
+  try {
+    const registro = await executar<DocumentoSalvo | undefined>('readonly', (loja) =>
+      loja.get(`${usuarioId}:${etapa}:${documentoId}`)
+    );
+
+    if (registro) {
+      await executar('readwrite', (loja) => loja.put({ ...registro, emitidoEm }));
+    }
+  } catch {
+    return;
   }
 }
 

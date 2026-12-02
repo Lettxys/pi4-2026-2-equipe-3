@@ -83,6 +83,28 @@ public sealed class AuthController(IAuthService authService, ICurrentUser curren
         return Ok(await authService.MeAsync(currentUser.Id, cancellationToken));
     }
 
+    [HttpPatch("me")]
+    [ProducesResponseType<MeResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<UpdateProfilePendingResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<MeResponse>> UpdateMe(
+        [FromBody] UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await authService.UpdateProfileAsync(currentUser.Id, request, cancellationToken);
+
+        if (result.Pending is not null)
+        {
+            return Accepted(result.Pending);
+        }
+
+        return Ok(result.Profile);
+    }
+
     [HttpPost("forgot-password")]
     [AllowAnonymous]
     [ProducesResponseType<MessageResponse>(StatusCodes.Status200OK)]

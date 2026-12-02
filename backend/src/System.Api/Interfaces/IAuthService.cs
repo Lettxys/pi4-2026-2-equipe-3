@@ -84,6 +84,11 @@ public interface IAuthService
 
     Task<MeResponse> MeAsync(long userId, CancellationToken cancellationToken);
 
+    Task<UpdateProfileResult> UpdateProfileAsync(
+        long userId,
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken);
+
     Task SendResetCodeAsync(ForgotPasswordRequest request, CancellationToken cancellationToken);
 
     Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken);

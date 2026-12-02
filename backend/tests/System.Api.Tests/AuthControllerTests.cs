@@ -133,7 +133,14 @@ public sealed class AuthControllerTests
     public async Task Me_ReturnsOk_WithCurrentUserProfile()
     {
         var (controller, service) = CreateController(userId: 42);
-        var expected = new MeResponse(42, "João da Silva", "529.982.247-25", "joao@example.com", TipoPerfil.PCD_DRIVER, 1L);
+        var expected = new MeResponse(
+            42,
+            "João da Silva",
+            "529.982.247-25",
+            "joao@example.com",
+            "11987654321",
+            TipoPerfil.PCD_DRIVER,
+            1L);
         service.MeResponseToReturn = expected;
 
         var actionResult = await controller.Me(CancellationToken.None);
@@ -141,6 +148,58 @@ public sealed class AuthControllerTests
         var ok = Assert.IsType<OkObjectResult>(actionResult.Result);
         Assert.Same(expected, ok.Value);
         Assert.Equal(42, service.LastMeUserId);
+    }
+
+    [Fact]
+    public async Task UpdateMe_ReturnsOk_WithUpdatedProfile()
+    {
+        var (controller, service) = CreateController(userId: 9);
+        var request = new UpdateProfileRequest
+        {
+            FullName = "João da Silva",
+            Email = "joao@example.com",
+            Phone = "11987654321",
+        };
+        var expected = new MeResponse(
+            9,
+            "João da Silva",
+            "529.982.247-25",
+            "joao@example.com",
+            "11987654321",
+            TipoPerfil.PCD_DRIVER,
+            1L);
+        service.UpdateProfileResultToReturn = new UpdateProfileResult(expected, null);
+
+        var actionResult = await controller.UpdateMe(request, CancellationToken.None);
+
+        var ok = Assert.IsType<OkObjectResult>(actionResult.Result);
+        Assert.Same(expected, ok.Value);
+        Assert.Equal(9, service.LastUpdateProfileUserId);
+        Assert.Same(request, service.LastUpdateProfileRequest);
+    }
+
+    [Fact]
+    public async Task UpdateMe_ReturnsAccepted_WhenEmailConfirmationIsRequired()
+    {
+        var (controller, service) = CreateController(userId: 9);
+        var request = new UpdateProfileRequest
+        {
+            FullName = "João da Silva",
+            Email = "novo@example.com",
+            Phone = "11987654321",
+        };
+        var pending = new UpdateProfilePendingResponse(
+            "Enviamos um código de confirmação para o seu e-mail atual.",
+            true,
+            "joao@example.com");
+        service.UpdateProfileResultToReturn = new UpdateProfileResult(null, pending);
+
+        var actionResult = await controller.UpdateMe(request, CancellationToken.None);
+
+        var accepted = Assert.IsType<AcceptedResult>(actionResult.Result);
+        Assert.Same(pending, accepted.Value);
+        Assert.Equal(9, service.LastUpdateProfileUserId);
+        Assert.Same(request, service.LastUpdateProfileRequest);
     }
 
     [Fact]
@@ -228,6 +287,8 @@ public sealed class AuthControllerTests
         public LoginRequest? LastLoginRequest { get; private set; }
         public string? LastRefreshToken { get; private set; }
         public long LastMeUserId { get; private set; }
+        public long LastUpdateProfileUserId { get; private set; }
+        public UpdateProfileRequest? LastUpdateProfileRequest { get; private set; }
         public bool SendResetCodeCalled { get; private set; }
         public bool ResetPasswordCalled { get; private set; }
         public long LastChangePasswordUserId { get; private set; }
@@ -238,6 +299,7 @@ public sealed class AuthControllerTests
         public AuthSession? SessionToReturn { get; set; }
         public VerifyCodeResponse? VerifyCodeResponseToReturn { get; set; }
         public MeResponse? MeResponseToReturn { get; set; }
+        public UpdateProfileResult? UpdateProfileResultToReturn { get; set; }
 
         public Task<RegisterResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
         {
@@ -264,6 +326,13 @@ public sealed class AuthControllerTests
         {
             LastMeUserId = userId;
             return Task.FromResult(MeResponseToReturn!);
+        }
+
+        public Task<UpdateProfileResult> UpdateProfileAsync(long userId, UpdateProfileRequest request, CancellationToken ct)
+        {
+            LastUpdateProfileUserId = userId;
+            LastUpdateProfileRequest = request;
+            return Task.FromResult(UpdateProfileResultToReturn!);
         }
 
         public Task SendResetCodeAsync(ForgotPasswordRequest request, CancellationToken ct)

@@ -277,6 +277,7 @@ As rotas de autenticação seguem o documento `docs/Contrato da API.pdf`.
 | `/api/auth/register`        | `POST`   | público                            |
 | `/api/auth/login`           | `POST`   | público                            |
 | `/api/auth/me`              | `GET`    | autenticado                        |
+| `/api/auth/me`              | `PATCH`  | autenticado                        |
 | `/api/auth/forgot-password` | `POST`   | público                            |
 | `/api/auth/reset-password`  | `POST`   | público                            |
 | `/api/auth/change-password` | `PATCH`  | autenticado                        |
@@ -307,6 +308,15 @@ PBKDF2-HMAC-SHA256, 210.000 iterações, salt de 16 bytes, hash de 32 bytes.
 Armazenado em `usuario.senha_hash` no formato
 `pbkdf2-sha256$<iterações>$<salt base64>$<hash base64>`. A senha em claro nunca
 é gravada.
+
+### Alteração de dados cadastrais
+
+`PATCH /api/auth/me` atualiza nome, telefone e e-mail. O CPF não pode ser
+alterado. Quando o e-mail informado é o mesmo já cadastrado, a alteração é
+aplicada na hora. Quando o e-mail muda, a API envia um código de 6 caracteres
+para o **e-mail atual** e responde `202 Accepted`; nada é gravado até a mesma
+requisição ser repetida com o campo `code`. O código expira em 5 minutos e o
+reenvio é limitado a uma solicitação por minuto.
 
 ### Invalidar tokens
 

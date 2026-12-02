@@ -36,6 +36,8 @@ public sealed class AuthService(
     private const string VerificationCodeKeyPrefix = "verification:code:";
     private const string VerificationCodeLimitKeyPrefix = "verification:limit:";
     private const string ResetTokenKeyPrefix = "reset:token:";
+    private const string ProfileEmailCodeKeyPrefix = "profile:email:code:";
+    private const string ProfileEmailLimitKeyPrefix = "profile:email:limit:";
 
     private static readonly TimeSpan VerificationCodeLifetime = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan VerificationCodeRequestInterval = TimeSpan.FromSeconds(60);
@@ -207,15 +209,156 @@ public sealed class AuthService(
         var user = await usuarios.GetByIdAsync(userId, cancellationToken)
             ?? throw AppException.NotFound("Usuário não encontrado.");
 
-        var process = await processos.GetInProgressAsync(userId, cancellationToken);
+        return await BuildMeResponseAsync(user, cancellationToken);
+    }
+
+    public async Task<UpdateProfileResult> UpdateProfileAsync(
+        long userId,
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await usuarios.GetByIdAsync(userId, cancellationToken);
+
+        if (user is null || user.AnonimizadoEm is not null)
+        {
+            throw AppException.NotFound("Usuário não encontrado.");
+        }
+
+        var fullName = request.FullName.Trim();
+        var phone = NormalizePhone(request.Phone);
+        var newEmail = request.Email.Trim().ToLowerInvariant();
+        var currentEmail = user.Email;
+
+        if (string.Equals(currentEmail, newEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyProfileChanges(user, fullName, phone, email: null);
+            await usuarios.SaveChangesAsync(cancellationToken);
+
+            return new UpdateProfileResult(await BuildMeResponseAsync(user, cancellationToken), null);
+        }
+
+        if (await usuarios.EmailExistsAsync(newEmail, cancellationToken))
+        {
+            throw AppException.Conflict("Já existe uma conta cadastrada com este e-mail.");
+        }
+
+        if (string.IsNullOrWhiteSpace(currentEmail))
+        {
+            throw AppException.Validation("A conta não possui e-mail cadastrado para confirmar a alteração.");
+        }
+
+        var codeKey = ProfileEmailCodeKeyPrefix
+            + userId.ToString(CultureInfo.InvariantCulture)
+            + ":"
+            + HashToken(newEmail);
+        var code = request.Code?.Trim().ToUpperInvariant();
+
+        if (string.IsNullOrEmpty(code))
+        {
+            return new UpdateProfileResult(null, await RequestEmailChangeCodeAsync(
+                user.Id,
+                currentEmail,
+                newEmail,
+                codeKey,
+                cancellationToken));
+        }
+
+        if (code.Length != VerificationCodeLength)
+        {
+            throw AppException.Validation("Código inválido ou expirado.");
+        }
+
+        var storedCode = await cache.GetStringAsync(codeKey, cancellationToken);
+        if (storedCode is null || !FixedTimeEquals(storedCode, code))
+        {
+            throw AppException.Validation("Código inválido ou expirado.");
+        }
+
+        await cache.RemoveAsync(codeKey, cancellationToken);
+        ApplyProfileChanges(user, fullName, phone, newEmail);
+
+        try
+        {
+            await usuarios.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: "23505" })
+        {
+            throw AppException.Conflict("Já existe uma conta cadastrada com este e-mail.");
+        }
+
+        return new UpdateProfileResult(await BuildMeResponseAsync(user, cancellationToken), null);
+    }
+
+    private async Task<UpdateProfilePendingResponse> RequestEmailChangeCodeAsync(
+        long userId,
+        string currentEmail,
+        string newEmail,
+        string codeKey,
+        CancellationToken cancellationToken)
+    {
+        var limitKey = ProfileEmailLimitKeyPrefix + userId.ToString(CultureInfo.InvariantCulture);
+
+        if (await cache.GetStringAsync(limitKey, cancellationToken) is not null)
+        {
+            throw AppException.TooManyRequests("Aguarde um minuto antes de solicitar um novo código.");
+        }
+
+        await cache.SetStringAsync(
+            limitKey,
+            "1",
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = VerificationCodeRequestInterval },
+            cancellationToken);
+
+        var code = GenerateVerificationCode();
+
+        await cache.SetStringAsync(
+            codeKey,
+            code,
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = VerificationCodeLifetime },
+            cancellationToken);
+
+        await emailSender.SendAsync(
+            currentEmail,
+            "Isenca+ - código de confirmação de novo e-mail",
+            $"Foi solicitada a alteração do e-mail da sua conta para {newEmail}. "
+                + $"Seu código de confirmação é: {code}. Ele expira em 5 minutos. "
+                + "Se você não solicitou esta alteração, ignore este e-mail.",
+            cancellationToken);
+
+        logger.LogInformation(
+            "Código de alteração de e-mail enviado para o usuário {UserId}.",
+            userId);
+
+        return new UpdateProfilePendingResponse(
+            "Enviamos um código de confirmação para o seu e-mail atual.",
+            true,
+            currentEmail);
+    }
+
+    private async Task<MeResponse> BuildMeResponseAsync(Usuario user, CancellationToken cancellationToken)
+    {
+        var process = await processos.GetInProgressAsync(user.Id, cancellationToken);
 
         return new MeResponse(
             user.Id,
             user.NomeCompleto,
             user.Cpf,
             user.Email,
+            user.Telefone,
             process?.TipoPerfil,
             process?.Id);
+    }
+
+    private static void ApplyProfileChanges(Usuario user, string fullName, string? phone, string? email)
+    {
+        user.NomeCompleto = fullName;
+        user.Telefone = phone;
+        user.AtualizadoEm = DateTime.UtcNow;
+
+        if (email is not null)
+        {
+            user.Email = email;
+        }
     }
 
     public async Task SendResetCodeAsync(ForgotPasswordRequest request, CancellationToken cancellationToken)

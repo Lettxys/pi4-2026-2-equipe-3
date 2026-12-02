@@ -29,5 +29,6 @@ public sealed record MeResponse(
     string FullName,
     string? Cpf,
     string? Email,
+    string? Phone,
     TipoPerfil? ProfileType,
     long? ActiveProcessId);

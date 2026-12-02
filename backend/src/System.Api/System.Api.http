@@ -96,6 +96,54 @@ Accept: application/json
 GET {{host}}/api/auth/me
 Accept: application/json
 
+### 3.2. Atualizar nome e telefone sem trocar o e-mail -> 200 OK
+PATCH {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Joana da Silva",
+  "phone": "11987654321",
+  "email": "joana.dasilva@example.com"
+}
+
+### 3.3. Trocar o e-mail -> 202 Accepted
+# Envia um código de 6 caracteres para o e-mail atual (joana.dasilva@example.com).
+# Nada é gravado até a confirmação com o código.
+PATCH {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Joana da Silva",
+  "phone": "11987654321",
+  "email": "joana.nova@example.com"
+}
+
+### 3.4. Confirmar a troca de e-mail -> 200 OK
+# Repita o mesmo payload da chamada anterior acrescentando o código recebido.
+PATCH {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Joana da Silva",
+  "phone": "11987654321",
+  "email": "joana.nova@example.com",
+  "code": "cole-aqui-o-codigo-recebido-por-email"
+}
+
+### 3.5. Trocar para um e-mail já cadastrado -> 409 CONFLICT
+PATCH {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Joana da Silva",
+  "phone": "11987654321",
+  "email": "carlos.souza@example.com"
+}
+
 ### 4. Solicitar código de redefinição -> 200 OK
 # Sempre 200, exista o e-mail ou não.
 # Sem SMTP_HOST configurado o código aparece no log da API (nível Warning).

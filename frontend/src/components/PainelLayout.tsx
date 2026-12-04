@@ -4,13 +4,17 @@ import type { CSSProperties, ReactNode } from 'react';
 import '../pages/Overview.css';
 import EditarDados from '../pages/EditarDados';
 import type { DadosUsuario } from '../pages/EditarDados';
+import ExcluirConta from '../pages/ExcluirConta';
 import VerificarCodigo from '../pages/VerificarCodigo';
 import ResetPassword from '../pages/ResetPassword';
 import {
   atualizarPerfil,
   buscarUsuarioLogado,
   esqueciSenha,
+  excluirConta,
   extrairMensagemDeErro,
+  limparToken,
+  reautenticar,
 } from '../services/api';
 import type { MeResponse } from '../services/api';
 import { montarPerfil } from '../services/regrasPerfil';
@@ -80,6 +84,8 @@ export default function PainelLayout({
   const [etapaSenha, setEtapaSenha] = useState<'codigo' | 'nova' | null>(null);
   const [tokenSenha, setTokenSenha] = useState('');
   const [usuario, setUsuario] = useState<DadosUsuario | null>(null);
+  const [userId, setUserId] = useState<number | null>(null);
+  const [excluindoConta, setExcluindoConta] = useState(false);
   const contaRef = useRef<HTMLDivElement>(null);
   const [respostasPerfil, setRespostasPerfil] = useState<RespostasPerfil | null>(
     lerRespostasAtivas
@@ -100,7 +106,10 @@ export default function PainelLayout({
 
     buscarUsuarioLogado()
       .then((eu) => {
-        if (ativo) setUsuario(converterUsuario(eu));
+        if (ativo) {
+          setUsuario(converterUsuario(eu));
+          setUserId(eu.userId);
+        }
       })
       .catch(() => {});
 
@@ -199,6 +208,33 @@ export default function PainelLayout({
 
     setUsuario(converterUsuario(resposta));
     setEditando(false);
+  }
+
+  // Exclusão de conta (LGPD), só-frontend: confirma a senha correta e exclui.
+  // O backend NÃO reexige senha no DELETE; a checagem aqui é de UX/anti-erro.
+  async function confirmarExclusao(senha: string) {
+    if (userId == null) {
+      throw new Error('Usuário não identificado.');
+    }
+
+    const email = usuario?.email?.trim();
+    if (!email) {
+      throw new Error('E-mail da conta não disponível.');
+    }
+
+    // (a) Confirma que a senha digitada está correta ANTES de excluir.
+    //     `reautenticar` não salva token nem altera a sessão local; senha errada rejeita e NÃO chama DELETE.
+    await reautenticar(email, senha);
+
+    // (b) Exclui (backend anonimiza) com o token atual.
+    await excluirConta(userId);
+
+    // (c) Limpa sessão local e sai. `aoSair`/`deslogar` engole erro de logout e limpa token.
+    limparToken();
+    setExcluindoConta(false);
+    setEditando(false);
+    setMenuAberto(false);
+    await sairDaConta();
   }
 
   async function iniciarAlteracaoSenha() {
@@ -442,6 +478,18 @@ export default function PainelLayout({
           aoFechar={() => setEditando(false)}
           aoSalvar={salvarDados}
           aoAlterarSenha={iniciarAlteracaoSenha}
+          aoExcluirConta={() => {
+            setEditando(false);
+            setExcluindoConta(true);
+          }}
+        />
+      )}
+
+      {usuario && (
+        <ExcluirConta
+          aberto={excluindoConta}
+          aoFechar={() => setExcluindoConta(false)}
+          aoConfirmar={confirmarExclusao}
         />
       )}
 

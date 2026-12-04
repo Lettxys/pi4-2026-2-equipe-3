@@ -302,6 +302,17 @@ export async function sair() {
   }
 }
 
+// Confirma a senha atual SEM alterar a sessão local.
+// Usa o login existente (não é `fazerLogin`: não salva token); a senha nunca é registrada.
+export async function reautenticar(email: string, senha: string): Promise<void> {
+  await api.post<LoginResponse>(ROTAS.login, { email, password: senha });
+}
+
+// Exclusão de conta (LGPD). Backend: DELETE /api/users/{userId} -> 204; não recebe senha.
+export async function excluirConta(userId: number): Promise<void> {
+  await api.delete(`/api/users/${userId}`);
+}
+
 export interface DriverResponse {
   driverId: number;
   fullName: string;

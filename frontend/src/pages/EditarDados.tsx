@@ -18,6 +18,7 @@ interface EditarDadosProps {
   aoFechar: () => void;
   aoSalvar: (dados: DadosUsuario) => void | Promise<void>;
   aoAlterarSenha?: () => void;
+  aoExcluirConta?: () => void;
 }
 
 function iniciais(nome: string) {
@@ -44,6 +45,7 @@ export default function EditarDados({
   aoFechar,
   aoSalvar,
   aoAlterarSenha,
+  aoExcluirConta,
 }: EditarDadosProps) {
   const [dados, setDados] = useState<DadosUsuario>(dadosIniciais);
   const [salvando, setSalvando] = useState(false);
@@ -232,6 +234,15 @@ export default function EditarDados({
             {salvando ? 'Salvando...' : 'Salvar alterações'}
           </button>
         </footer>
+
+        <button
+          type="button"
+          className="editar-excluir"
+          onClick={aoExcluirConta}
+          disabled={salvando}
+        >
+          Excluir minha conta
+        </button>
       </form>
     </div>
   );

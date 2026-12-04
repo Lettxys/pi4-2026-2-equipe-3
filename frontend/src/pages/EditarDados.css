@@ -257,6 +257,30 @@
   cursor: not-allowed;
 }
 
+.editar-excluir {
+  display: block;
+  margin: 16px auto 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: #d92d3a;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, opacity 0.15s;
+}
+
+.editar-excluir:hover:not(:disabled) {
+  color: #b01f2b;
+  text-decoration: underline;
+}
+
+.editar-excluir:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 @media (max-width: 480px) {
   .editar-modal {
     padding: 24px 18px;

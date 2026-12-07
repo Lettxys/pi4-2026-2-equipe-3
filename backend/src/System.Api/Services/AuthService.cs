@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -39,8 +40,8 @@ public sealed class AuthService(
     private const string ProfileEmailCodeKeyPrefix = "profile:email:code:";
     private const string ProfileEmailLimitKeyPrefix = "profile:email:limit:";
 
-    private static readonly TimeSpan VerificationCodeLifetime = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan VerificationCodeRequestInterval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan VerificationCodeLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan VerificationCodeRequestInterval = TimeSpan.FromSeconds(30);
 
     private TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(options.Value.Jwt.RefreshExpiresInDays);
 
@@ -319,10 +320,10 @@ public sealed class AuthService(
 
         await emailSender.SendAsync(
             currentEmail,
-            "Isenca+ - código de confirmação de novo e-mail",
-            $"Foi solicitada a alteração do e-mail da sua conta para {newEmail}. "
-                + $"Seu código de confirmação é: {code}. Ele expira em 5 minutos. "
-                + "Se você não solicitou esta alteração, ignore este e-mail.",
+            "Isenta+ - código de confirmação de novo e-mail",
+            MontarEmailCodigo(
+                code,
+                $"Recebemos uma solicitação para alterar o e-mail da sua conta para {newEmail}. Use o código abaixo para confirmar essa alteração."),
             cancellationToken);
 
         logger.LogInformation(
@@ -394,8 +395,10 @@ public sealed class AuthService(
 
         await emailSender.SendAsync(
             email,
-            "Isenca+ - código de redefinição de senha",
-            $"Seu código para redefinir a senha é: {code}. Ele expira em 5 minutos.",
+            "Isenta+ - código de redefinição de senha",
+            MontarEmailCodigo(
+                code,
+                "Recebemos uma solicitação para redefinir a senha da sua conta. Use o código abaixo para continuar."),
             cancellationToken);
 
         logger.LogInformation("Código de redefinição enviado para o usuário {UserId}.", user.Id);
@@ -577,4 +580,51 @@ public sealed class AuthService(
 
     private static DateTime TruncateToSecond(DateTime instant) =>
         new(instant.Ticks - (instant.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+
+    private static string FormatarTempoCodigo(TimeSpan duracao)
+    {
+        if (duracao.TotalMinutes >= 1)
+        {
+            var minutos = (int)Math.Round(duracao.TotalMinutes);
+            if (Math.Abs(duracao.TotalMinutes - minutos) < 0.0001)
+            {
+                return minutos == 1 ? "1 minuto" : $"{minutos.ToString(CultureInfo.InvariantCulture)} minutos";
+            }
+
+            return $"{duracao.TotalMinutes.ToString("0.##", CultureInfo.InvariantCulture)} minutos";
+        }
+
+        var segundos = Math.Max(1, (int)Math.Round(duracao.TotalSeconds));
+        return segundos == 1 ? "1 segundo" : $"{segundos.ToString(CultureInfo.InvariantCulture)} segundos";
+    }
+
+    private static string MontarEmailCodigo(string codigo, string descricao)
+    {
+        var tempoExpiracao = FormatarTempoCodigo(VerificationCodeLifetime);
+        var codigoHtml = WebUtility.HtmlEncode(codigo);
+        var descricaoHtml = WebUtility.HtmlEncode(descricao);
+
+        return $"""
+            <div style="margin:0;padding:32px 16px;background-color:#eef3f7;font-family:'Outfit','Segoe UI',Arial,Helvetica,sans-serif;">
+              <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:20px;padding:36px 32px;">
+                <div style="text-align:center;color:#16a095;font-size:32px;line-height:1;font-weight:700;letter-spacing:-0.5px;">Isenta+</div>
+                <h1 style="margin:28px 0 0;color:#1b365f;font-size:22px;line-height:1.3;font-weight:700;text-align:center;">Seu código de verificação</h1>
+                <p style="margin:12px 0 0;color:#35547c;font-size:14px;line-height:1.6;text-align:center;">
+                  {descricaoHtml} Ele é válido por <strong style="color:#1b365f;">{tempoExpiracao}</strong>.
+                </p>
+                <div style="margin:26px auto 0;max-width:280px;background:#f3faf8;border:1px solid #cfe9e5;border-radius:14px;padding:18px 30px;text-align:center;">
+                  <span style="display:block;color:#16a095;font-size:36px;line-height:1.1;font-weight:700;letter-spacing:10px;padding-left:10px;">{codigoHtml}</span>
+                </div>
+                <p style="margin:26px 0 0;color:#7890ad;font-size:12px;line-height:1.6;text-align:center;">
+                  Se você não solicitou este código, ignore este e-mail.<br />
+                  Por segurança, não compartilhe este código com ninguém.
+                </p>
+                <div style="margin-top:30px;height:1px;background:#e3ecf1;"></div>
+                <p style="margin:18px 0 0;color:#9aabbd;font-size:11px;line-height:1.6;text-align:center;">
+                  &copy; Isenta+. Esta é uma mensagem automática, não responda este e-mail.
+                </p>
+              </div>
+            </div>
+            """;
+    }
 }

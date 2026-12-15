@@ -17,7 +17,6 @@ namespace System.Api.Services;
 
 public sealed class AuthService(
     IUsuarioRepository usuarios,
-    ITokenRedefinicaoSenhaRepository tokensRedefinicaoSenha,
     ITokenRevogadoRepository tokensRevogados,
     IProcessoRepository processos,
     IDocumentoRepository documentos,
@@ -496,7 +495,6 @@ public sealed class AuthService(
         documentos.RemoveRange(documents);
         dossies.RemoveRange(dossiers);
         await condutores.RemoveByUsuarioAsync(user.Id, cancellationToken);
-        await tokensRedefinicaoSenha.RemoveAllAsync(user.Id, cancellationToken);
 
         var now = DateTime.UtcNow;
         user.NomeCompleto = "USUÁRIO ANONIMIZADO";

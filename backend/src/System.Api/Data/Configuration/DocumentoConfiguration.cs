@@ -13,7 +13,6 @@ public class DocumentoConfiguration : IEntityTypeConfiguration<Documento>
             t.HasCheckConstraint("ck_documento_status", "status IN ('PENDING', 'VALID', 'EXPIRED', 'REJECTED')");
             t.HasCheckConstraint("ck_documento_tipo_conteudo", "tipo_conteudo IN ('application/pdf', 'image/jpeg', 'image/png')");
             t.HasCheckConstraint("ck_documento_tamanho_bytes", $"tamanho_bytes <= {Documento.TamanhoMaximoBytes}");
-            t.HasCheckConstraint("ck_documento_data", "data_emissao IS NOT NULL OR data_validade IS NOT NULL");
         });
 
         builder.Property(d => d.Status).HasMaxLength(10);

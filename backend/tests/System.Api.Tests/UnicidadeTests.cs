@@ -49,37 +49,15 @@ public sealed class UnicidadeTests(DatabaseFixture fixture) : RestricaoTest(fixt
     public async Task TestTokenDuplicado()
     {
         await CriarCenarioAsync();
-        var outroToken = await SaveAsync(NewToken(Maria.Id, "hash-2", usadoEm: null));
         await SaveAsync(new TokenRevogado { Jti = "jti-2", ExpiraEm = DateTime.UtcNow.AddHours(1) });
 
-        Assert.Equal("ix_token_redefinicao_senha_token_hash",
-            (await FalhaAoInserirAsync(NewToken(Maria.Id, "hash-1", usadoEm: null))).ConstraintName);
-        Assert.Equal("ix_token_redefinicao_senha_token_hash",
-            (await FalhaAoAtualizarAsync<TokenRedefinicaoSenha>(t => t.TokenHash = "hash-1", outroToken.Id)).ConstraintName);
         Assert.Equal("pk_token_revogado",
             (await FalhaAoInserirAsync(new TokenRevogado { Jti = "jti-1", ExpiraEm = DateTime.UtcNow })).ConstraintName);
         Assert.Equal("pk_token_revogado",
             (await FalhaNoSqlAsync($"UPDATE token_revogado SET jti = 'jti-1' WHERE jti = 'jti-2'")).ConstraintName);
 
         await using var db = Fixture.CreateContext();
-        Assert.Equal(["hash-1", "hash-2"], await db.TokensRedefinicaoSenha.Select(t => t.TokenHash).OrderBy(h => h).ToListAsync());
         Assert.Equal(["jti-1", "jti-2"], await db.TokensRevogados.Select(t => t.Jti).OrderBy(j => j).ToListAsync());
-    }
-
-    [Fact]
-    public async Task TestQuizDuplicado()
-    {
-        await CriarCenarioAsync();
-        var repetido = NewQuiz(null);
-        repetido.TokenAnonimo = Quiz.TokenAnonimo;
-
-        Assert.Equal("ix_quiz_token_anonimo", (await FalhaAoInserirAsync(repetido)).ConstraintName);
-        Assert.Equal("ix_quiz_token_anonimo",
-            (await FalhaAoAtualizarAsync<Quiz>(q => q.TokenAnonimo = Quiz.TokenAnonimo, QuizDoJoao.Id)).ConstraintName);
-
-        await using var db = Fixture.CreateContext();
-        Assert.Equal(2, await db.Quizzes.CountAsync());
-        Assert.Equal(QuizDoJoao.TokenAnonimo, (await db.Quizzes.FindAsync(QuizDoJoao.Id))!.TokenAnonimo);
     }
 
     [Fact]
@@ -108,24 +86,6 @@ public sealed class UnicidadeTests(DatabaseFixture fixture) : RestricaoTest(fixt
 
         await using var db = Fixture.CreateContext();
         Assert.Equal([1, 2], await db.Etapas.Select(e => (int)e.Ordem).OrderBy(o => o).ToListAsync());
-    }
-
-    [Fact]
-    public async Task TestProcessoComQuizRepetido()
-    {
-        await CriarCenarioAsync();
-        var repetido = NewProcesso(Joao.Id, StatusProcesso.DRAFT);
-        repetido.QuizId = Quiz.Id;
-
-        Assert.Equal("ix_processo_quiz_id", (await FalhaAoInserirAsync(repetido)).ConstraintName);
-
-        var processoDoJoao = await SaveAsync(NewProcesso(Joao.Id, StatusProcesso.DRAFT));
-        Assert.Equal("ix_processo_quiz_id",
-            (await FalhaAoAtualizarAsync<Processo>(p => p.QuizId = Quiz.Id, processoDoJoao.Id)).ConstraintName);
-
-        await using var db = Fixture.CreateContext();
-        Assert.Equal(2, await db.Processos.CountAsync());
-        Assert.Null((await db.Processos.FindAsync(processoDoJoao.Id))!.QuizId);
     }
 
     [Fact]
@@ -192,19 +152,13 @@ public sealed class UnicidadeTests(DatabaseFixture fixture) : RestricaoTest(fixt
     {
         await CriarCenarioAsync();
 
-        Assert.Equal("pk_etapa_acao",
-            (await FalhaAoInserirAsync(new EtapaAcao { EtapaId = Etapa.Id, Ordem = 1, Descricao = "Outra" })).ConstraintName);
         Assert.Equal("pk_etapa_documento",
             (await FalhaAoInserirAsync(new EtapaDocumento { EtapaId = Etapa.Id, TipoDocumentoId = Tipo.Id })).ConstraintName);
-        Assert.Equal("pk_quiz_resposta",
-            (await FalhaAoInserirAsync(new QuizResposta { QuizId = Quiz.Id, CodigoPergunta = "P1", Resposta = "não" })).ConstraintName);
         Assert.Equal("pk_processo_etapa",
             (await FalhaAoInserirAsync(NewProcessoEtapa(Processo.Id, Etapa.Id))).ConstraintName);
 
         await using var db = Fixture.CreateContext();
-        Assert.Equal("Separar o RG", (await db.EtapaAcoes.SingleAsync()).Descricao);
         Assert.Equal(1, await db.EtapaDocumentos.CountAsync());
-        Assert.Equal("sim", (await db.QuizRespostas.SingleAsync()).Resposta);
         Assert.Equal(1, await db.ProcessoEtapas.CountAsync());
     }
 
@@ -214,24 +168,16 @@ public sealed class UnicidadeTests(DatabaseFixture fixture) : RestricaoTest(fixt
         await CriarCenarioAsync();
         var cpf = await SaveAsync(NewTipoDocumento("CPF"));
         var segundaEtapa = await SaveAsync(NewEtapa(2));
-        await SaveAsync(new EtapaAcao { EtapaId = Etapa.Id, Ordem = 2, Descricao = "Tirar cópia" });
         await SaveAsync(new EtapaDocumento { EtapaId = Etapa.Id, TipoDocumentoId = cpf.Id });
-        await SaveAsync(new QuizResposta { QuizId = Quiz.Id, CodigoPergunta = "P2", Resposta = "não" });
         await SaveAsync(NewProcessoEtapa(Processo.Id, segundaEtapa.Id));
 
-        Assert.Equal("pk_etapa_acao",
-            (await FalhaNoSqlAsync($"UPDATE etapa_acao SET ordem = 1 WHERE ordem = 2")).ConstraintName);
         Assert.Equal("pk_etapa_documento",
             (await FalhaNoSqlAsync($"UPDATE etapa_documento SET tipo_documento_id = {Tipo.Id} WHERE tipo_documento_id = {cpf.Id}")).ConstraintName);
-        Assert.Equal("pk_quiz_resposta",
-            (await FalhaNoSqlAsync($"UPDATE quiz_resposta SET codigo_pergunta = 'P1' WHERE codigo_pergunta = 'P2'")).ConstraintName);
         Assert.Equal("pk_processo_etapa",
             (await FalhaNoSqlAsync($"UPDATE processo_etapa SET etapa_id = {Etapa.Id} WHERE etapa_id = {segundaEtapa.Id}")).ConstraintName);
 
         await using var db = Fixture.CreateContext();
-        Assert.Equal([1, 2], await db.EtapaAcoes.Select(a => (int)a.Ordem).OrderBy(o => o).ToListAsync());
         Assert.Equal(2, await db.EtapaDocumentos.CountAsync(e => e.TipoDocumentoId == Tipo.Id || e.TipoDocumentoId == cpf.Id));
-        Assert.Equal(["P1", "P2"], await db.QuizRespostas.Select(r => r.CodigoPergunta).OrderBy(c => c).ToListAsync());
         Assert.Equal(2, await db.ProcessoEtapas.CountAsync());
     }
 }

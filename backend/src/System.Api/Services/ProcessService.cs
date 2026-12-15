@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -88,13 +91,21 @@ public sealed class ProcessService(
             throw AppException.Forbidden("Apenas perfis PCD não condutor podem cadastrar condutores autorizados.");
         }
 
-        var cpf = CpfAttribute.Value.TryNormalize(request.Cpf, out var normalizedCpf)
-            ? normalizedCpf
-            : throw AppException.Validation("CPF inválido.");
+        string? normalizedCpf = null;
+        if (!string.IsNullOrWhiteSpace(request.Cpf))
+        {
+            normalizedCpf = CpfAttribute.Value.TryNormalize(request.Cpf, out var cpfValue)
+                ? cpfValue
+                : throw AppException.Validation("CPF inválido.");
+        }
 
-        var cnh = CnhAttribute.Value.TryNormalize(request.Cnh, out var normalizedCnh)
-            ? normalizedCnh
-            : throw AppException.Validation("CNH inválida.");
+        string? normalizedCnh = null;
+        if (!string.IsNullOrWhiteSpace(request.Cnh))
+        {
+            normalizedCnh = CnhAttribute.Value.TryNormalize(request.Cnh, out var cnhValue)
+                ? cnhValue
+                : throw AppException.Validation("CNH inválida.");
+        }
 
         var existingDrivers = await db.CondutoresAutorizados
             .Where(c => c.ProcessoId == processId)
@@ -105,29 +116,51 @@ public sealed class ProcessService(
             throw AppException.Conflict("Limite máximo de 3 condutores autorizados atingido.");
         }
 
-        if (existingDrivers.Any(c => c.Cpf == normalizedCpf))
+        if (normalizedCpf is not null && existingDrivers.Any(c => c.Cpf == normalizedCpf))
         {
             throw AppException.Conflict("Já existe um condutor cadastrado com este CPF neste processo.");
         }
 
-        long? linkedUserId = null;
-        var systemUser = await db.Usuarios
-            .FirstOrDefaultAsync(u => u.Cpf == normalizedCpf && u.AnonimizadoEm == null, cancellationToken);
-        if (systemUser is not null)
+        short nextPosition;
+        if (request.Position.HasValue)
         {
-            linkedUserId = systemUser.Id;
+            if (request.Position.Value < 1 || request.Position.Value > MaxAllowedDrivers)
+            {
+                throw AppException.Validation("A posição do condutor deve ser entre 1 e 3.");
+            }
+
+            if (existingDrivers.Any(c => c.Posicao == request.Position.Value))
+            {
+                throw AppException.Conflict("Já existe um condutor cadastrado nesta posição.");
+            }
+
+            nextPosition = request.Position.Value;
+        }
+        else
+        {
+            nextPosition = (short)Enumerable.Range(1, MaxAllowedDrivers)
+                .First(p => existingDrivers.All(c => c.Posicao != p));
         }
 
-        var nextPosition = existingDrivers.Max(c => (short?)c.Posicao) ?? 0;
-        nextPosition += 1;
+        long? linkedUserId = null;
+        if (normalizedCpf is not null)
+        {
+            var systemUser = await db.Usuarios
+                .FirstOrDefaultAsync(u => u.Cpf == normalizedCpf && u.AnonimizadoEm == null, cancellationToken);
+            if (systemUser is not null)
+            {
+                linkedUserId = systemUser.Id;
+            }
+        }
 
+        var nome = string.IsNullOrWhiteSpace(request.FullName) ? null : request.FullName.Trim();
         var now = DateTime.UtcNow;
         var driver = new CondutorAutorizado
         {
             ProcessoId = processId,
             UsuarioId = linkedUserId,
             Posicao = nextPosition,
-            Nome = request.FullName.Trim(),
+            Nome = nome,
             Cpf = normalizedCpf,
             CnhNumero = normalizedCnh,
             CnhValidade = request.CnhExpiresAt,
@@ -143,11 +176,11 @@ public sealed class ProcessService(
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: "23505" })
         {
-            throw AppException.Conflict("Já existe um condutor cadastrado com este CPF neste processo.");
+            throw AppException.Conflict("Já existe um condutor cadastrado com este CPF ou posição neste processo.");
         }
 
         var count = existingDrivers.Count + 1;
-        return new AddDriverResponse(driver.Id, driver.Nome, count, MaxAllowedDrivers, "REGISTERED");
+        return new AddDriverResponse(driver.Id, driver.Nome ?? $"Condutor {driver.Posicao}", count, MaxAllowedDrivers, "REGISTERED");
     }
 
     public async Task<ListDriversResponse> ListDriversAsync(long userId, long processId, CancellationToken cancellationToken)
@@ -170,7 +203,8 @@ public sealed class ProcessService(
             MaskCnh(d.CnhNumero),
             d.CnhValidade,
             d.Parentesco,
-            d.CriadoEm)).ToList();
+            d.CriadoEm,
+            d.Posicao)).ToList();
 
         return new ListDriversResponse(driverResponses.Count, MaxAllowedDrivers, driverResponses);
     }
@@ -184,6 +218,16 @@ public sealed class ProcessService(
         var driver = await db.CondutoresAutorizados
             .FirstOrDefaultAsync(c => c.Id == driverId && c.ProcessoId == processId, cancellationToken)
             ?? throw AppException.NotFound("Condutor não encontrado.");
+
+        var driverDocuments = await db.Documentos
+            .AsNoTracking()
+            .Where(d => d.ProcessoId == processId && d.CondutorAutorizadoId == driverId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var document in driverDocuments)
+        {
+            storage.Delete(document.CaminhoArquivo);
+        }
 
         db.CondutoresAutorizados.Remove(driver);
         await db.SaveChangesAsync(cancellationToken);
@@ -336,6 +380,65 @@ public sealed class ProcessService(
         return result;
     }
 
+    public async Task<List<DocumentItemResponse>> ListDocumentsAsync(long userId, long processId, CancellationToken cancellationToken)
+    {
+        var exists = await db.Processos
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken);
+
+        if (!exists)
+        {
+            throw AppException.NotFound("Processo não encontrado.");
+        }
+
+        var documents = await db.Documentos
+            .AsNoTracking()
+            .Include(d => d.TipoDocumento)
+            .Include(d => d.CondutorAutorizado)
+            .Where(d => d.ProcessoId == processId)
+            .OrderByDescending(d => d.EnviadoEm)
+            .ToListAsync(cancellationToken);
+
+        return documents.Select(d => new DocumentItemResponse(
+            d.Id,
+            d.TipoDocumento.Codigo,
+            d.CondutorAutorizadoId,
+            d.CondutorAutorizado?.Posicao,
+            d.NomeOriginal,
+            d.TipoConteudo,
+            d.TamanhoBytes,
+            d.Status,
+            d.DataEmissao,
+            d.DataValidade,
+            d.EnviadoEm)).ToList();
+    }
+
+    public async Task<DownloadedFileResult> DownloadDocumentAsync(long userId, long processId, long documentId, CancellationToken cancellationToken)
+    {
+        var exists = await db.Processos
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken);
+
+        if (!exists)
+        {
+            throw AppException.NotFound("Processo não encontrado.");
+        }
+
+        var document = await db.Documentos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == documentId && d.ProcessoId == processId, cancellationToken)
+            ?? throw AppException.NotFound("Documento não encontrado.");
+
+        var fullPath = storage.ResolvePath(document.CaminhoArquivo);
+        if (!File.Exists(fullPath))
+        {
+            throw AppException.NotFound("Arquivo do documento não encontrado.");
+        }
+
+        var content = await File.ReadAllBytesAsync(fullPath, cancellationToken);
+        return new DownloadedFileResult(content, document.TipoConteudo, document.NomeOriginal);
+    }
+
     public async Task<DocumentValidationResponse> ValidateDocumentAsync(long userId, long processId, long documentId, CancellationToken cancellationToken)
     {
         var process = await db.Processos
@@ -423,27 +526,56 @@ public sealed class ProcessService(
             throw AppException.Validation("Tipo de documento é obrigatório.");
         }
 
-        if (!request.IssuedAt.HasValue && !request.ExpiresAt.HasValue)
-        {
-            throw AppException.Validation("É obrigatório enviar a data de emissão ou a data de validade.");
-        }
-
         var tipoDocumento = await db.TiposDocumento
             .FirstOrDefaultAsync(t => t.Codigo == request.DocumentType, cancellationToken)
             ?? throw AppException.Validation("Tipo de documento inválido.");
 
+        long? authorizedDriverId = null;
         if (tipoDocumento.Dono == DonoDocumento.DRIVER)
         {
-            if (!request.AuthorizedDriverId.HasValue)
+            if (request.AuthorizedDriverId.HasValue)
             {
-                throw AppException.Validation("Condutor autorizado é obrigatório para este documento.");
-            }
+                var driverExists = await db.CondutoresAutorizados
+                    .AnyAsync(c => c.Id == request.AuthorizedDriverId.Value && c.ProcessoId == processId, cancellationToken);
+                if (!driverExists)
+                {
+                    throw AppException.Validation("Condutor autorizado não encontrado.");
+                }
 
-            var driverExists = await db.CondutoresAutorizados
-                .AnyAsync(c => c.Id == request.AuthorizedDriverId.Value && c.ProcessoId == processId, cancellationToken);
-            if (!driverExists)
+                authorizedDriverId = request.AuthorizedDriverId.Value;
+            }
+            else if (request.DriverPosition.HasValue)
             {
-                throw AppException.Validation("Condutor autorizado não encontrado.");
+                if (process.TipoPerfil != TipoPerfil.PCD_NON_DRIVER)
+                {
+                    throw AppException.Forbidden("Apenas perfis PCD não condutor podem enviar documentos de condutores autorizados.");
+                }
+
+                if (request.DriverPosition.Value < 1 || request.DriverPosition.Value > MaxAllowedDrivers)
+                {
+                    throw AppException.Validation("A posição do condutor deve ser entre 1 e 3.");
+                }
+
+                var driver = await db.CondutoresAutorizados
+                    .FirstOrDefaultAsync(c => c.ProcessoId == processId && c.Posicao == request.DriverPosition.Value, cancellationToken);
+
+                if (driver is null)
+                {
+                    driver = new CondutorAutorizado
+                    {
+                        ProcessoId = processId,
+                        Posicao = request.DriverPosition.Value,
+                        CriadoEm = DateTime.UtcNow,
+                    };
+                    db.CondutoresAutorizados.Add(driver);
+                    await db.SaveChangesAsync(cancellationToken);
+                }
+
+                authorizedDriverId = driver.Id;
+            }
+            else
+            {
+                throw AppException.Validation("Condutor autorizado ou posição (1 a 3) é obrigatório para este documento.");
             }
         }
 
@@ -453,10 +585,6 @@ public sealed class ProcessService(
             if (tipoDocumento.RegraValidade == RegraValidade.DAYS_FROM_ISSUE && tipoDocumento.ValidadeDias.HasValue)
             {
                 expirationDate = request.IssuedAt.Value.AddDays(tipoDocumento.ValidadeDias.Value);
-            }
-            else if (tipoDocumento.RegraValidade == RegraValidade.PRINTED_EXPIRY)
-            {
-                throw AppException.Validation("É necessário informar a data de validade para este tipo de documento.");
             }
         }
 
@@ -471,23 +599,47 @@ public sealed class ProcessService(
             await file.CopyToAsync(stream, cancellationToken);
         }
 
+        var existing = await db.Documentos
+            .FirstOrDefaultAsync(
+                d => d.ProcessoId == processId
+                    && d.TipoDocumentoId == tipoDocumento.Id
+                    && d.CondutorAutorizadoId == authorizedDriverId,
+                cancellationToken);
+
+        if (existing is not null)
+        {
+            storage.Delete(existing.CaminhoArquivo);
+            db.Documentos.Remove(existing);
+        }
+
+        var contentType = extension switch
+        {
+            ".pdf" => "application/pdf",
+            ".png" => "image/png",
+            _ => "image/jpeg",
+        };
+
         var now = DateTime.UtcNow;
         var document = new Documento
         {
             ProcessoId = processId,
-            CondutorAutorizadoId = request.AuthorizedDriverId,
+            CondutorAutorizadoId = authorizedDriverId,
             TipoDocumentoId = tipoDocumento.Id,
             Status = StatusDocumento.VALID,
             DataEmissao = request.IssuedAt,
             DataValidade = expirationDate,
             CaminhoArquivo = relativePath,
             NomeOriginal = Path.GetFileName(file.FileName),
-            TipoConteudo = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+            TipoConteudo = contentType,
             TamanhoBytes = (int)Math.Min(file.Length, int.MaxValue),
             EnviadoEm = now,
         };
 
         db.Documentos.Add(document);
+        if (process.Status == StatusProcesso.DRAFT)
+        {
+            process.Status = StatusProcesso.IN_PROGRESS;
+        }
         process.AtualizadoEm = now;
         await db.SaveChangesAsync(cancellationToken);
 
@@ -508,14 +660,8 @@ public sealed class ProcessService(
 
         var etapa = await db.Etapas
             .AsNoTracking()
-            .Include(e => e.Acoes.OrderBy(a => a.Ordem))
             .FirstOrDefaultAsync(e => e.TipoPerfil == process.TipoPerfil && e.Ordem == stepNumber, cancellationToken)
             ?? throw AppException.NotFound("Etapa não encontrada.");
-
-        var actions = etapa.Acoes
-            .OrderBy(a => a.Ordem)
-            .Select(a => a.Descricao)
-            .ToList();
 
         string? notice = etapa.Ordem == 1 && process.AceiteZeroKmEm != default
             ? "Esta solicitação vale exclusivamente para veículos novos (0 km)."
@@ -526,11 +672,161 @@ public sealed class ProcessService(
             etapa.Titulo,
             etapa.Orgao,
             etapa.ExplicacaoSimplificada,
-            actions,
+            Array.Empty<string>(),
             notice);
     }
 
-    public async Task<StepValidationResponse> ValidateStepAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken)
+    public async Task<StepDataResponse> GetStepDataAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken)
+    {
+        var process = await db.Processos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken)
+            ?? throw AppException.NotFound("Processo não encontrado.");
+
+        var etapaExists = await db.Etapas
+            .AsNoTracking()
+            .AnyAsync(e => e.TipoPerfil == process.TipoPerfil && e.Ordem == stepNumber, cancellationToken);
+
+        if (!etapaExists)
+        {
+            throw AppException.NotFound("Etapa não encontrada.");
+        }
+
+        var fields = new List<StepFieldResponse>();
+
+        if (stepNumber == 3 && process.TipoPerfil == TipoPerfil.PCD_DRIVER)
+        {
+            fields.Add(new StepFieldResponse("cnh.number", "Número da CNH", "TEXT", false, process.CnhNumero));
+            fields.Add(new StepFieldResponse("cnh.expiresAt", "Validade da CNH", "DATE", false, process.CnhValidade));
+            fields.Add(new StepFieldResponse("cnh.hasRestriction", "Possui restrição na CNH", "BOOLEAN", false, process.CnhPossuiRestricao));
+        }
+        else if (stepNumber == 6)
+        {
+            fields.Add(new StepFieldResponse("vehicle.model", "Modelo do veículo", "TEXT", true, process.VeiculoModelo));
+            fields.Add(new StepFieldResponse("vehicle.value", "Valor do veículo", "NUMBER", false, process.VeiculoValor));
+            fields.Add(new StepFieldResponse("vehicle.expectedPurchaseDate", "Data prevista da compra", "DATE", false, process.DataPrevistaCompra));
+            fields.Add(new StepFieldResponse("vehicle.lastExemptPurchaseDate", "Data da última compra isenta", "DATE", false, process.DataUltimaCompraIsenta));
+        }
+
+        return new StepDataResponse(stepNumber, fields);
+    }
+
+    public async Task<SaveStepDataResponse> SaveStepDataAsync(long userId, long processId, short stepNumber, SaveStepDataRequest request, CancellationToken cancellationToken)
+    {
+        var process = await db.Processos
+            .FirstOrDefaultAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken)
+            ?? throw AppException.NotFound("Processo não encontrado.");
+
+        var etapa = await db.Etapas
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.TipoPerfil == process.TipoPerfil && e.Ordem == stepNumber, cancellationToken)
+            ?? throw AppException.NotFound("Etapa não encontrada.");
+
+        if (request.Values is not null)
+        {
+            foreach (var (key, value) in request.Values)
+            {
+                switch (key)
+                {
+                    case "vehicle.model":
+                        var model = ReadString(value);
+                        if (model is not null && model.Length > 100)
+                        {
+                            throw AppException.Validation("O modelo do veículo precisa ter no máximo 100 caracteres.");
+                        }
+                        process.VeiculoModelo = model;
+                        break;
+
+                    case "vehicle.value":
+                        var valor = ReadDecimal(value, "Valor do veículo inválido.");
+                        if (valor.HasValue && valor.Value <= 0)
+                        {
+                            throw AppException.Validation("O valor do veículo deve ser maior que zero.");
+                        }
+                        process.VeiculoValor = valor;
+                        break;
+
+                    case "vehicle.expectedPurchaseDate":
+                        process.DataPrevistaCompra = ReadDateOnly(value, "Data prevista da compra inválida.");
+                        break;
+
+                    case "vehicle.lastExemptPurchaseDate":
+                        process.DataUltimaCompraIsenta = ReadDateOnly(value, "Data da última compra isenta inválida.");
+                        break;
+
+                    case "cnh.number":
+                        if (process.TipoPerfil != TipoPerfil.PCD_DRIVER)
+                        {
+                            throw AppException.Validation("Apenas perfis PCD condutor podem informar dados da CNH.");
+                        }
+                        var cnhTexto = ReadString(value);
+                        if (cnhTexto is null)
+                        {
+                            process.CnhNumero = null;
+                        }
+                        else if (CnhAttribute.Value.TryNormalize(cnhTexto, out var cnhNormalizada))
+                        {
+                            process.CnhNumero = cnhNormalizada;
+                        }
+                        else
+                        {
+                            throw AppException.Validation("CNH inválida.");
+                        }
+                        break;
+
+                    case "cnh.expiresAt":
+                        if (process.TipoPerfil != TipoPerfil.PCD_DRIVER)
+                        {
+                            throw AppException.Validation("Apenas perfis PCD condutor podem informar dados da CNH.");
+                        }
+                        process.CnhValidade = ReadDateOnly(value, "Data de validade da CNH inválida.");
+                        break;
+
+                    case "cnh.hasRestriction":
+                        if (process.TipoPerfil != TipoPerfil.PCD_DRIVER)
+                        {
+                            throw AppException.Validation("Apenas perfis PCD condutor podem informar dados da CNH.");
+                        }
+                        process.CnhPossuiRestricao = ReadBool(value, "Valor inválido para restrição da CNH.");
+                        break;
+
+                    default:
+                        throw AppException.Validation($"Campo inválido: {key}.");
+                }
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        var processoEtapa = await db.ProcessoEtapas
+            .FirstOrDefaultAsync(pe => pe.ProcessoId == processId && pe.EtapaId == etapa.Id, cancellationToken);
+
+        if (processoEtapa is null)
+        {
+            db.ProcessoEtapas.Add(new ProcessoEtapa
+            {
+                ProcessoId = processId,
+                EtapaId = etapa.Id,
+                Status = StatusEtapa.IN_PROGRESS,
+                AtualizadoEm = now,
+            });
+        }
+        else
+        {
+            processoEtapa.AtualizadoEm = now;
+        }
+
+        if (process.Status == StatusProcesso.DRAFT)
+        {
+            process.Status = StatusProcesso.IN_PROGRESS;
+        }
+
+        process.AtualizadoEm = now;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new SaveStepDataResponse(processId, stepNumber, now);
+    }
+
+    public async Task<StepValidationResponse> ValidateStepAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken, bool financed = false)
     {
         var process = await db.Processos
             .FirstOrDefaultAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken)
@@ -562,6 +858,11 @@ public sealed class ProcessService(
             foreach (var etapaDocumento in requiredDocuments)
             {
                 var tipoDocumento = etapaDocumento.TipoDocumento;
+
+                if (financed && tipoDocumento.Codigo == "FINANCIAL_DECLARATION")
+                {
+                    continue;
+                }
 
                 if (tipoDocumento.Dono == DonoDocumento.DRIVER)
                 {
@@ -643,7 +944,7 @@ public sealed class ProcessService(
             }
         }
 
-        if (stepNumber == 3)
+        if (stepNumber == 6)
         {
             if (string.IsNullOrWhiteSpace(process.VeiculoModelo))
             {
@@ -701,15 +1002,9 @@ public sealed class ProcessService(
         var validatedCount = await db.ProcessoEtapas
             .CountAsync(pe => pe.ProcessoId == processId && pe.Status == StatusEtapa.VALIDATED, cancellationToken);
 
-        short? nextStep = null;
-        if (validatedCount < totalEtapas)
-        {
-            nextStep = (short)(validatedCount + 1);
-        }
-        else
-        {
-            nextStep = null;
-        }
+        short? nextStep = validatedCount < totalEtapas
+            ? (short)(validatedCount + 1)
+            : null;
 
         return new StepValidationResponse(
             stepNumber,
@@ -719,9 +1014,389 @@ public sealed class ProcessService(
             Array.Empty<StepValidationError>());
     }
 
-    private static string MaskCpf(string cpf)
+    public async Task<List<AgencyStatusResponse>> GetAgenciesAsync(long userId, long processId, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(cpf) || cpf.Length < 11)
+        var process = await db.Processos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken)
+            ?? throw AppException.NotFound("Processo não encontrado.");
+
+        var etapas = await db.Etapas
+            .AsNoTracking()
+            .Where(e => e.TipoPerfil == process.TipoPerfil && e.Orgao != null)
+            .OrderBy(e => e.Ordem)
+            .ToListAsync(cancellationToken);
+
+        var processoEtapas = await db.ProcessoEtapas
+            .AsNoTracking()
+            .Where(pe => pe.ProcessoId == processId)
+            .ToDictionaryAsync(pe => pe.EtapaId, pe => pe.Status, cancellationToken);
+
+        var result = new List<AgencyStatusResponse>();
+        foreach (var grupo in etapas.GroupBy(e => e.Orgao!.Value))
+        {
+            var statuses = grupo
+                .Select(e => processoEtapas.TryGetValue(e.Id, out var st) ? st : StatusEtapa.LOCKED)
+                .ToList();
+
+            string status;
+            if (statuses.All(s => s == StatusEtapa.VALIDATED))
+            {
+                status = "COMPLETED";
+            }
+            else if (statuses.Any(s => s == StatusEtapa.VALIDATED || s == StatusEtapa.IN_PROGRESS))
+            {
+                status = "IN_PROGRESS";
+            }
+            else
+            {
+                status = "PENDING";
+            }
+
+            result.Add(new AgencyStatusResponse(grupo.Key, status, grupo.First().Titulo));
+        }
+
+        return result;
+    }
+
+    public async Task<ProcessReviewResponse> GetReviewAsync(long userId, long processId, CancellationToken cancellationToken)
+    {
+        var process = await db.Processos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken)
+            ?? throw AppException.NotFound("Processo não encontrado.");
+
+        var pendingItems = new List<string>();
+        var isDataComplete = !string.IsNullOrWhiteSpace(process.VeiculoModelo);
+        if (!isDataComplete)
+        {
+            pendingItems.Add("Dados do veículo não informados.");
+        }
+
+        var requiredDocuments = await db.EtapaDocumentos
+            .AsNoTracking()
+            .Include(ed => ed.TipoDocumento)
+            .Include(ed => ed.Etapa)
+            .Where(ed => ed.Etapa.TipoPerfil == process.TipoPerfil)
+            .Select(ed => ed.TipoDocumento)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var uploadedDocuments = await db.Documentos
+            .AsNoTracking()
+            .Include(d => d.TipoDocumento)
+            .Where(d => d.ProcessoId == processId)
+            .ToListAsync(cancellationToken);
+
+        var drivers = await db.CondutoresAutorizados
+            .AsNoTracking()
+            .Where(c => c.ProcessoId == processId)
+            .OrderBy(c => c.Posicao)
+            .ToListAsync(cancellationToken);
+
+        var now = DateOnly.FromDateTime(DateTime.UtcNow);
+        var areDocumentsValid = true;
+
+        foreach (var tipo in requiredDocuments)
+        {
+            if (tipo.Dono == DonoDocumento.DRIVER)
+            {
+                if (drivers.Count == 0)
+                {
+                    areDocumentsValid = false;
+                    pendingItems.Add($"{tipo.Nome} pendente.");
+                    continue;
+                }
+
+                foreach (var driver in drivers)
+                {
+                    var doc = uploadedDocuments.FirstOrDefault(d => d.TipoDocumentoId == tipo.Id && d.CondutorAutorizadoId == driver.Id);
+                    if (doc is null)
+                    {
+                        areDocumentsValid = false;
+                        pendingItems.Add($"{tipo.Nome} do condutor {driver.Posicao} não enviado.");
+                    }
+                    else if (doc.Status == StatusDocumento.REJECTED)
+                    {
+                        areDocumentsValid = false;
+                        pendingItems.Add($"{tipo.Nome} do condutor {driver.Posicao} rejeitado.");
+                    }
+                    else if (doc.Status == StatusDocumento.EXPIRED || (doc.DataValidade.HasValue && doc.DataValidade.Value < now))
+                    {
+                        areDocumentsValid = false;
+                        pendingItems.Add($"{tipo.Nome} do condutor {driver.Posicao} vencido.");
+                    }
+                }
+            }
+            else
+            {
+                var doc = uploadedDocuments.FirstOrDefault(d => d.TipoDocumentoId == tipo.Id && d.CondutorAutorizadoId == null);
+                if (doc is null)
+                {
+                    areDocumentsValid = false;
+                    pendingItems.Add($"{tipo.Nome} não enviado.");
+                }
+                else if (doc.Status == StatusDocumento.REJECTED)
+                {
+                    areDocumentsValid = false;
+                    pendingItems.Add($"{tipo.Nome} rejeitado.");
+                }
+                else if (doc.Status == StatusDocumento.EXPIRED || (doc.DataValidade.HasValue && doc.DataValidade.Value < now))
+                {
+                    areDocumentsValid = false;
+                    pendingItems.Add($"{tipo.Nome} vencido.");
+                }
+            }
+        }
+
+        foreach (var doc in uploadedDocuments)
+        {
+            if (doc.Status == StatusDocumento.REJECTED)
+            {
+                areDocumentsValid = false;
+                var msg = $"{doc.TipoDocumento.Nome} rejeitado.";
+                if (!pendingItems.Contains(msg)) pendingItems.Add(msg);
+            }
+            else if (doc.Status == StatusDocumento.EXPIRED || (doc.DataValidade.HasValue && doc.DataValidade.Value < now))
+            {
+                areDocumentsValid = false;
+                var msg = $"{doc.TipoDocumento.Nome} vencido.";
+                if (!pendingItems.Contains(msg)) pendingItems.Add(msg);
+            }
+        }
+
+        return new ProcessReviewResponse(
+            processId,
+            isDataComplete,
+            areDocumentsValid,
+            isDataComplete && areDocumentsValid,
+            pendingItems);
+    }
+
+    public async Task<DossierResponse> GenerateDossierAsync(long userId, long processId, CancellationToken cancellationToken)
+    {
+        var review = await GetReviewAsync(userId, processId, cancellationToken);
+        if (!review.CanConclude)
+        {
+            throw AppException.Conflict("Existem pendências no processo. Resolva todas as pendências antes de gerar o dossiê.");
+        }
+
+        var process = await db.Processos
+            .Include(p => p.Usuario)
+            .FirstOrDefaultAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken)
+            ?? throw AppException.NotFound("Processo não encontrado.");
+
+        var documents = await db.Documentos
+            .AsNoTracking()
+            .Include(d => d.TipoDocumento)
+            .Where(d => d.ProcessoId == processId)
+            .OrderBy(d => d.EnviadoEm)
+            .ToListAsync(cancellationToken);
+
+        var rootPath = Path.GetFullPath(options.Value.Storage.RootPath);
+        var dossiesDir = Path.Combine(rootPath, "dossies");
+        Directory.CreateDirectory(dossiesDir);
+
+        var relativePath = Path.Combine("dossies", $"{Guid.NewGuid()}.zip");
+        var fullPath = Path.GetFullPath(Path.Combine(rootPath, relativePath));
+
+        using (var zipStream = new FileStream(fullPath, FileMode.CreateNew))
+        using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create))
+        {
+            var summaryEntry = archive.CreateEntry("resumo.txt");
+            await using (var writer = new StreamWriter(summaryEntry.Open(), Encoding.UTF8))
+            {
+                await writer.WriteLineAsync($"Processo #{process.Id}");
+                await writer.WriteLineAsync($"Titular: {process.Usuario.NomeCompleto}");
+                await writer.WriteLineAsync($"Perfil: {process.TipoPerfil}");
+                await writer.WriteLineAsync($"Deficiência: {process.TipoDeficiencia}");
+                if (!string.IsNullOrWhiteSpace(process.VeiculoModelo))
+                {
+                    await writer.WriteLineAsync($"Veículo: {process.VeiculoModelo}");
+                }
+                if (process.VeiculoValor.HasValue)
+                {
+                    await writer.WriteLineAsync($"Valor: R$ {process.VeiculoValor.Value:F2}");
+                }
+                await writer.WriteLineAsync($"Total de documentos: {documents.Count}");
+            }
+
+            for (var i = 0; i < documents.Count; i++)
+            {
+                var doc = documents[i];
+                var docPath = storage.ResolvePath(doc.CaminhoArquivo);
+                if (!File.Exists(docPath))
+                {
+                    continue;
+                }
+
+                var entryName = $"{i + 1:00}_{doc.TipoDocumento.Codigo}_{Path.GetFileName(doc.NomeOriginal)}";
+                var entry = archive.CreateEntry(entryName);
+                await using var entryStream = entry.Open();
+                await using var fileStream = File.OpenRead(docPath);
+                await fileStream.CopyToAsync(entryStream, cancellationToken);
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        var existingDossier = await db.Dossies
+            .FirstOrDefaultAsync(d => d.ProcessoId == processId, cancellationToken);
+
+        Dossie dossier;
+        if (existingDossier is not null)
+        {
+            storage.Delete(existingDossier.CaminhoArquivo);
+            existingDossier.Status = StatusDossie.GENERATED;
+            existingDossier.CaminhoArquivo = relativePath;
+            existingDossier.TotalDocumentos = documents.Count;
+            existingDossier.GeradoEm = now;
+            dossier = existingDossier;
+        }
+        else
+        {
+            dossier = new Dossie
+            {
+                ProcessoId = processId,
+                Status = StatusDossie.GENERATED,
+                CaminhoArquivo = relativePath,
+                TotalDocumentos = documents.Count,
+                GeradoEm = now,
+            };
+            db.Dossies.Add(dossier);
+        }
+
+        process.Status = StatusProcesso.COMPLETED;
+        process.ConcluidoEm = now;
+        process.AtualizadoEm = now;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new DossierResponse(
+            dossier.Id,
+            processId,
+            $"/api/processes/{processId}/dossier/download",
+            dossier.Status,
+            dossier.GeradoEm,
+            dossier.TotalDocumentos);
+    }
+
+    public async Task<DownloadedFileResult> DownloadDossierAsync(long userId, long processId, CancellationToken cancellationToken)
+    {
+        var exists = await db.Processos
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == processId && p.UsuarioId == userId, cancellationToken);
+
+        if (!exists)
+        {
+            throw AppException.NotFound("Processo não encontrado.");
+        }
+
+        var dossier = await db.Dossies
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.ProcessoId == processId, cancellationToken)
+            ?? throw AppException.NotFound("Dossiê ainda não gerado.");
+
+        var fullPath = storage.ResolvePath(dossier.CaminhoArquivo);
+        if (!File.Exists(fullPath))
+        {
+            throw AppException.NotFound("Arquivo do dossiê não encontrado.");
+        }
+
+        var content = await File.ReadAllBytesAsync(fullPath, cancellationToken);
+        return new DownloadedFileResult(content, "application/zip", $"dossie_processo_{processId}.zip");
+    }
+
+    private static string? ReadString(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        var text = value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private static decimal? ReadDecimal(JsonElement value, string errorMessage)
+    {
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+        {
+            return number;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        throw AppException.Validation(errorMessage);
+    }
+
+    private static DateOnly? ReadDateOnly(JsonElement value, string errorMessage)
+    {
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            if (DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        throw AppException.Validation(errorMessage);
+    }
+
+    private static bool? ReadBool(JsonElement value, string errorMessage)
+    {
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        if (value.ValueKind == JsonValueKind.False)
+        {
+            return false;
+        }
+
+        throw AppException.Validation(errorMessage);
+    }
+
+    private static string? MaskCpf(string? cpf)
+    {
+        if (string.IsNullOrEmpty(cpf))
+        {
+            return null;
+        }
+
+        if (cpf.Length < 11)
         {
             return cpf;
         }
@@ -729,9 +1404,14 @@ public sealed class ProcessService(
         return $"***.{cpf.Substring(3, 3)}.{cpf.Substring(6, 3)}-**";
     }
 
-    private static string MaskCnh(string cnh)
+    private static string? MaskCnh(string? cnh)
     {
-        if (string.IsNullOrEmpty(cnh) || cnh.Length < 11)
+        if (string.IsNullOrEmpty(cnh))
+        {
+            return null;
+        }
+
+        if (cnh.Length < 11)
         {
             return cnh;
         }

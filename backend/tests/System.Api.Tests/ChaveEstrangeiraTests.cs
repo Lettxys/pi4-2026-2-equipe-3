@@ -9,80 +9,18 @@ namespace System.Api.Tests;
 public sealed class ChaveEstrangeiraTests(DatabaseFixture fixture) : RestricaoTest(fixture)
 {
     [Fact]
-    public async Task TestTokenSemUsuario()
-    {
-        await CriarCenarioAsync();
-
-        Assert.Equal("fk_token_redefinicao_senha_usuario_usuario_id",
-            (await FalhaAoInserirAsync(NewToken(999, "hash-2", usadoEm: null))).ConstraintName);
-        Assert.Equal("fk_token_redefinicao_senha_usuario_usuario_id",
-            (await FalhaAoAtualizarAsync<TokenRedefinicaoSenha>(t => t.UsuarioId = 999, Token.Id)).ConstraintName);
-
-        await using var db = Fixture.CreateContext();
-        Assert.Equal(Joao.Id, (await db.TokensRedefinicaoSenha.SingleAsync()).UsuarioId);
-    }
-
-    [Fact]
-    public async Task TestQuizSemUsuario()
-    {
-        await CriarCenarioAsync();
-
-        Assert.Equal("fk_quiz_usuario_usuario_id", (await FalhaAoInserirAsync(NewQuiz(999))).ConstraintName);
-        Assert.Equal("fk_quiz_usuario_usuario_id",
-            (await FalhaAoAtualizarAsync<Quiz>(q => q.UsuarioId = 999, Quiz.Id)).ConstraintName);
-
-        await using var db = Fixture.CreateContext();
-        Assert.Equal(2, await db.Quizzes.CountAsync());
-        Assert.Equal(Maria.Id, (await db.Quizzes.FindAsync(Quiz.Id))!.UsuarioId);
-    }
-
-    [Fact]
     public async Task TestProcessoInvalido()
     {
         await CriarCenarioAsync();
-        var semQuiz = NewProcesso(Joao.Id, StatusProcesso.DRAFT);
-        semQuiz.QuizId = 999;
 
         Assert.Equal("fk_processo_usuario_usuario_id",
             (await FalhaAoInserirAsync(NewProcesso(999, StatusProcesso.DRAFT))).ConstraintName);
-        Assert.Equal("fk_processo_quiz_quiz_id", (await FalhaAoInserirAsync(semQuiz)).ConstraintName);
         Assert.Equal("fk_processo_usuario_usuario_id",
             (await FalhaAoAtualizarAsync<Processo>(p => p.UsuarioId = 999, Processo.Id)).ConstraintName);
-        Assert.Equal("fk_processo_quiz_quiz_id",
-            (await FalhaAoAtualizarAsync<Processo>(p => p.QuizId = 999, Processo.Id)).ConstraintName);
 
         await using var db = Fixture.CreateContext();
         var processo = await db.Processos.SingleAsync();
         Assert.Equal(Maria.Id, processo.UsuarioId);
-        Assert.Equal(Quiz.Id, processo.QuizId);
-    }
-
-    [Fact]
-    public async Task TestRespostaSemQuiz()
-    {
-        await CriarCenarioAsync();
-
-        Assert.Equal("fk_quiz_resposta_quiz_quiz_id",
-            (await FalhaAoInserirAsync(new QuizResposta { QuizId = 999, CodigoPergunta = "P1", Resposta = "sim" })).ConstraintName);
-        Assert.Equal("fk_quiz_resposta_quiz_quiz_id",
-            (await FalhaNoSqlAsync($"UPDATE quiz_resposta SET quiz_id = 999 WHERE quiz_id = {Quiz.Id}")).ConstraintName);
-
-        await using var db = Fixture.CreateContext();
-        Assert.Equal(Quiz.Id, (await db.QuizRespostas.SingleAsync()).QuizId);
-    }
-
-    [Fact]
-    public async Task TestAcaoSemEtapa()
-    {
-        await CriarCenarioAsync();
-
-        Assert.Equal("fk_etapa_acao_etapa_etapa_id",
-            (await FalhaAoInserirAsync(new EtapaAcao { EtapaId = 999, Ordem = 1, Descricao = "Separar o RG" })).ConstraintName);
-        Assert.Equal("fk_etapa_acao_etapa_etapa_id",
-            (await FalhaNoSqlAsync($"UPDATE etapa_acao SET etapa_id = 999 WHERE etapa_id = {Etapa.Id}")).ConstraintName);
-
-        await using var db = Fixture.CreateContext();
-        Assert.Equal(Etapa.Id, (await db.EtapaAcoes.SingleAsync()).EtapaId);
     }
 
     [Fact]
@@ -219,7 +157,6 @@ public sealed class ChaveEstrangeiraTests(DatabaseFixture fixture) : RestricaoTe
 
         Assert.Equal("fk_processo_usuario_usuario_id", erro.ConstraintName);
         Assert.True(await db.Usuarios.AnyAsync(u => u.Id == Maria.Id));
-        Assert.Equal(Maria.Id, (await db.Quizzes.FindAsync(Quiz.Id))!.UsuarioId);
     }
 
     [Fact]
@@ -230,21 +167,7 @@ public sealed class ChaveEstrangeiraTests(DatabaseFixture fixture) : RestricaoTe
 
         await db.Usuarios.Where(u => u.Id == Joao.Id).ExecuteDeleteAsync();
 
-        Assert.Empty(await db.TokensRedefinicaoSenha.ToListAsync());
-        Assert.Null((await db.Quizzes.FindAsync(QuizDoJoao.Id))!.UsuarioId);
         Assert.Null((await db.CondutoresAutorizados.SingleAsync()).UsuarioId);
-    }
-
-    [Fact]
-    public async Task TestApagarQuiz()
-    {
-        await CriarCenarioAsync();
-        await using var db = Fixture.CreateContext();
-
-        await db.Quizzes.Where(q => q.Id == Quiz.Id).ExecuteDeleteAsync();
-
-        Assert.Empty(await db.QuizRespostas.ToListAsync());
-        Assert.Null((await db.Processos.SingleAsync()).QuizId);
     }
 
     [Fact]
@@ -278,7 +201,6 @@ public sealed class ChaveEstrangeiraTests(DatabaseFixture fixture) : RestricaoTe
     {
         await CriarCenarioAsync();
         var etapaSemProcesso = await SaveAsync(NewEtapa(2));
-        await SaveAsync(new EtapaAcao { EtapaId = etapaSemProcesso.Id, Ordem = 1, Descricao = "Ir ao DETRAN" });
         await SaveAsync(new EtapaDocumento { EtapaId = etapaSemProcesso.Id, TipoDocumentoId = Tipo.Id });
         await using var db = Fixture.CreateContext();
 
@@ -288,7 +210,6 @@ public sealed class ChaveEstrangeiraTests(DatabaseFixture fixture) : RestricaoTe
 
         Assert.Equal("fk_processo_etapa_etapa_etapa_id", erro.ConstraintName);
         Assert.Equal(Etapa.Id, (await db.Etapas.SingleAsync()).Id);
-        Assert.Equal(Etapa.Id, (await db.EtapaAcoes.SingleAsync()).EtapaId);
         Assert.Equal(Etapa.Id, (await db.EtapaDocumentos.SingleAsync()).EtapaId);
     }
 

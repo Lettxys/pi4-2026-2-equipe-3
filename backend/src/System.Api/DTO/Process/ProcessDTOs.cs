@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Api.DTO.Common;
 using System.Api.Models.Enums;
 
@@ -29,24 +30,22 @@ public sealed record StartProcessResponse(
 
 public sealed class AddDriverRequest
 {
-    [Required(ErrorMessage = "O nome completo é obrigatório.")]
+    [Range(1, 3, ErrorMessage = "A posição do condutor deve ser entre 1 e 3.")]
+    public short? Position { get; init; }
+
     [StringLength(150, MinimumLength = 3, ErrorMessage = "O nome completo precisa ter entre 3 e 150 caracteres.")]
-    public string FullName { get; init; } = string.Empty;
+    public string? FullName { get; init; }
 
-    [Required(ErrorMessage = "O CPF é obrigatório.")]
     [Cpf]
-    public string Cpf { get; init; } = string.Empty;
+    public string? Cpf { get; init; }
 
-    [Required(ErrorMessage = "O número da CNH é obrigatório.")]
     [Cnh]
-    public string Cnh { get; init; } = string.Empty;
+    public string? Cnh { get; init; }
 
-    [Required(ErrorMessage = "A data de validade da CNH é obrigatória.")]
-    public DateOnly CnhExpiresAt { get; init; }
+    public DateOnly? CnhExpiresAt { get; init; }
 
-    [Required(ErrorMessage = "O parentesco é obrigatório.")]
     [EnumDataType(typeof(Parentesco), ErrorMessage = "Parentesco inválido.")]
-    public Parentesco Relationship { get; init; }
+    public Parentesco? Relationship { get; init; }
 }
 
 public sealed record AddDriverResponse(
@@ -58,17 +57,36 @@ public sealed record AddDriverResponse(
 
 public sealed record DriverResponse(
     long DriverId,
-    string FullName,
-    string CpfMasked,
-    string CnhMasked,
+    string? FullName,
+    string? CpfMasked,
+    string? CnhMasked,
     DateOnly? CnhExpiresAt,
-    Parentesco Relationship,
-    DateTime CreatedAt);
+    Parentesco? Relationship,
+    DateTime CreatedAt,
+    short Position = 1);
 
 public sealed record ListDriversResponse(
     int RegisteredDriversCount,
     int MaxAllowedDrivers,
     IReadOnlyList<DriverResponse> Drivers);
+
+public sealed record DocumentItemResponse(
+    long DocumentId,
+    string DocumentType,
+    long? AuthorizedDriverId,
+    short? DriverPosition,
+    string FileName,
+    string ContentType,
+    int SizeBytes,
+    StatusDocumento Status,
+    DateOnly? IssuedAt,
+    DateOnly? ExpirationDate,
+    DateTime UploadedAt);
+
+public sealed record DownloadedFileResult(
+    byte[] Content,
+    string ContentType,
+    string FileName);
 
 public sealed record StepGuidanceResponse(
     short StepNumber,
@@ -90,3 +108,44 @@ public sealed record StepValidationResponse(
     short? NextStep,
     StatusProcesso ProcessStatus,
     IReadOnlyList<StepValidationError> ValidationErrors);
+
+public sealed record StepFieldResponse(
+    string Name,
+    string Label,
+    string Type,
+    bool Required,
+    object? Value);
+
+public sealed record StepDataResponse(
+    short StepNumber,
+    IReadOnlyList<StepFieldResponse> Fields);
+
+public sealed class SaveStepDataRequest
+{
+    public Dictionary<string, JsonElement> Values { get; init; } = new();
+}
+
+public sealed record SaveStepDataResponse(
+    long ProcessId,
+    short StepNumber,
+    DateTime SavedAt);
+
+public sealed record AgencyStatusResponse(
+    Orgao Agency,
+    string Status,
+    string Description);
+
+public sealed record ProcessReviewResponse(
+    long ProcessId,
+    bool IsDataComplete,
+    bool AreDocumentsValid,
+    bool CanConclude,
+    IReadOnlyList<string> PendingItems);
+
+public sealed record DossierResponse(
+    long DossierId,
+    long ProcessId,
+    string DossierUrl,
+    StatusDossie Status,
+    DateTime GeneratedAt,
+    int TotalDocumentsIncluded);

@@ -214,6 +214,13 @@ public sealed class ProcessControllerTests
         public ListDriversResponse? ListDriversResponseToReturn { get; set; }
         public StepGuidanceResponse? StepGuidanceResponseToReturn { get; set; }
         public StepValidationResponse? StepValidationResponseToReturn { get; set; }
+        public List<DocumentItemResponse>? DocumentsResponseToReturn { get; set; }
+        public DownloadedFileResult? DownloadedFileToReturn { get; set; }
+        public StepDataResponse? StepDataResponseToReturn { get; set; }
+        public SaveStepDataResponse? SaveStepDataResponseToReturn { get; set; }
+        public List<AgencyStatusResponse>? AgenciesResponseToReturn { get; set; }
+        public ProcessReviewResponse? ReviewResponseToReturn { get; set; }
+        public DossierResponse? DossierResponseToReturn { get; set; }
 
         public Task<StartProcessResponse> StartProcessAsync(long userId, StartProcessRequest request, CancellationToken cancellationToken)
         {
@@ -233,6 +240,21 @@ public sealed class ProcessControllerTests
             LastUserId = userId;
             LastProcessId = processId;
             return Task.FromResult(ChecklistResponseToReturn!);
+        }
+
+        public Task<List<DocumentItemResponse>> ListDocumentsAsync(long userId, long processId, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(DocumentsResponseToReturn ?? []);
+        }
+
+        public Task<DownloadedFileResult> DownloadDocumentAsync(long userId, long processId, long documentId, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            LastDocumentId = documentId;
+            return Task.FromResult(DownloadedFileToReturn!);
         }
 
         public Task<UploadDocumentResponse> UploadDocumentAsync(long userId, long processId, UploadDocumentRequest request, IFormFile file, CancellationToken cancellationToken)
@@ -287,11 +309,53 @@ public sealed class ProcessControllerTests
             return Task.FromResult(StepGuidanceResponseToReturn!);
         }
 
-        public Task<StepValidationResponse> ValidateStepAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken)
+        public Task<StepDataResponse> GetStepDataAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(StepDataResponseToReturn!);
+        }
+
+        public Task<SaveStepDataResponse> SaveStepDataAsync(long userId, long processId, short stepNumber, SaveStepDataRequest request, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(SaveStepDataResponseToReturn!);
+        }
+
+        public Task<StepValidationResponse> ValidateStepAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken, bool financed = false)
         {
             LastUserId = userId;
             LastProcessId = processId;
             return Task.FromResult(StepValidationResponseToReturn!);
+        }
+
+        public Task<List<AgencyStatusResponse>> GetAgenciesAsync(long userId, long processId, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(AgenciesResponseToReturn ?? []);
+        }
+
+        public Task<ProcessReviewResponse> GetReviewAsync(long userId, long processId, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(ReviewResponseToReturn!);
+        }
+
+        public Task<DossierResponse> GenerateDossierAsync(long userId, long processId, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(DossierResponseToReturn!);
+        }
+
+        public Task<DownloadedFileResult> DownloadDossierAsync(long userId, long processId, CancellationToken cancellationToken)
+        {
+            LastUserId = userId;
+            LastProcessId = processId;
+            return Task.FromResult(DownloadedFileToReturn!);
         }
     }
 }

@@ -14,4 +14,6 @@ public sealed class UploadDocumentRequest
     public DateOnly? ExpiresAt { get; set; }
 
     public long? AuthorizedDriverId { get; set; }
+
+    public short? DriverPosition { get; set; }
 }

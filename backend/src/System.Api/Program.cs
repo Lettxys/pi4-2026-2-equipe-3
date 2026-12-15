@@ -48,7 +48,6 @@ builder.Services.AddStackExchangeRedisCache(options =>
 });
 
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
-builder.Services.AddScoped<ITokenRedefinicaoSenhaRepository, TokenRedefinicaoSenhaRepository>();
 builder.Services.AddScoped<ITokenRevogadoRepository, TokenRevogadoRepository>();
 builder.Services.AddScoped<IProcessoRepository, ProcessoRepository>();
 builder.Services.AddScoped<IDocumentoRepository, DocumentoRepository>();
@@ -169,6 +168,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
+    await CatalogoInicial.EnsureAsync(db);
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();

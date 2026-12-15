@@ -9,8 +9,6 @@ public abstract class RestricaoTest(DatabaseFixture fixture) : DatabaseTest(fixt
 {
     protected Usuario Maria = null!;
     protected Usuario Joao = null!;
-    protected Quiz Quiz = null!;
-    protected Quiz QuizDoJoao = null!;
     protected Processo Processo = null!;
     protected Etapa Etapa = null!;
     protected TipoDocumento Tipo = null!;
@@ -18,23 +16,16 @@ public abstract class RestricaoTest(DatabaseFixture fixture) : DatabaseTest(fixt
     protected Documento DocumentoDaMaria = null!;
     protected Documento DocumentoDoCondutor = null!;
     protected Dossie Dossie = null!;
-    protected TokenRedefinicaoSenha Token = null!;
 
     protected async Task CriarCenarioAsync()
     {
         Maria = await SaveAsync(NewUsuario("maria@example.com", "52998224725"));
         Joao = await SaveAsync(NewUsuario("joao@example.com", "11144477735"));
-        Quiz = await SaveAsync(NewQuiz(Maria.Id));
-        QuizDoJoao = await SaveAsync(NewQuiz(Joao.Id));
-        await SaveAsync(new QuizResposta { QuizId = Quiz.Id, CodigoPergunta = "P1", Resposta = "sim" });
 
-        var processo = NewProcesso(Maria.Id, StatusProcesso.DRAFT);
-        processo.QuizId = Quiz.Id;
-        Processo = await SaveAsync(processo);
+        Processo = await SaveAsync(NewProcesso(Maria.Id, StatusProcesso.DRAFT));
 
         Etapa = await SaveAsync(NewEtapa(1));
         Tipo = await SaveAsync(NewTipoDocumento("ID_CARD"));
-        await SaveAsync(new EtapaAcao { EtapaId = Etapa.Id, Ordem = 1, Descricao = "Separar o RG" });
         await SaveAsync(new EtapaDocumento { EtapaId = Etapa.Id, TipoDocumentoId = Tipo.Id });
         await SaveAsync(NewProcessoEtapa(Processo.Id, Etapa.Id));
 
@@ -48,7 +39,6 @@ public abstract class RestricaoTest(DatabaseFixture fixture) : DatabaseTest(fixt
         DocumentoDoCondutor = await SaveAsync(documento);
 
         Dossie = await SaveAsync(NewDossie(Processo.Id));
-        Token = await SaveAsync(NewToken(Joao.Id, "hash-1", usadoEm: null));
         await SaveAsync(new TokenRevogado { Jti = "jti-1", ExpiraEm = DateTime.UtcNow.AddHours(1) });
     }
 
@@ -74,14 +64,6 @@ public abstract class RestricaoTest(DatabaseFixture fixture) : DatabaseTest(fixt
         await using var db = Fixture.CreateContext();
         return await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(sql));
     }
-
-    protected static Quiz NewQuiz(long? usuarioId) => new()
-    {
-        UsuarioId = usuarioId,
-        TokenAnonimo = Guid.NewGuid(),
-        ConsentimentoEm = DateTime.UtcNow,
-        CriadoEm = DateTime.UtcNow,
-    };
 
     protected static Etapa NewEtapa(short ordem) => new()
     {

@@ -17,19 +17,6 @@ public interface IUsuarioRepository
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 
-public interface ITokenRedefinicaoSenhaRepository
-{
-    Task<TokenRedefinicaoSenha?> GetByHashAsync(string tokenHash, CancellationToken cancellationToken);
-
-    void Add(TokenRedefinicaoSenha token);
-
-    Task RemovePendingAsync(long usuarioId, CancellationToken cancellationToken);
-
-    Task RemoveAllAsync(long usuarioId, CancellationToken cancellationToken);
-
-    Task SaveChangesAsync(CancellationToken cancellationToken);
-}
-
 public interface ITokenRevogadoRepository
 {
     Task<bool> ExistsAsync(string jti, CancellationToken cancellationToken);

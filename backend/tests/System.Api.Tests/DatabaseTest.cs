@@ -48,15 +48,6 @@ public abstract class DatabaseTest(DatabaseFixture fixture) : IAsyncLifetime
         ConcluidoEm = status == StatusProcesso.COMPLETED ? DateTime.UtcNow : null,
     };
 
-    protected static TokenRedefinicaoSenha NewToken(long usuarioId, string hash, DateTime? usadoEm) => new()
-    {
-        UsuarioId = usuarioId,
-        TokenHash = hash,
-        ExpiraEm = DateTime.UtcNow.AddMinutes(30),
-        UsadoEm = usadoEm,
-        CriadoEm = DateTime.UtcNow,
-    };
-
     protected static Documento NewDocumento(long processoId, short tipoDocumentoId) => new()
     {
         ProcessoId = processoId,

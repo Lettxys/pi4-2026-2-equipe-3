@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Api.DTO.Common;
 using System.Api.Middlewares;
+using System.Api.Models.Enums;
 using System.Api.Repositories;
 
 namespace System.Api.Tests;
@@ -28,10 +29,9 @@ public sealed class ErrosDoBancoTests(DatabaseFixture fixture) : DatabaseTest(fi
     [Fact]
     public async Task TestChaveEstrangeira()
     {
-        var tokens = new TokenRedefinicaoSenhaRepository(Db);
-        tokens.Add(NewToken(usuarioId: 999, "hash", usadoEm: null));
+        Db.Processos.Add(NewProcesso(usuarioId: 999, StatusProcesso.DRAFT));
 
-        var (status, erro) = await SendThroughMiddlewareAsync(_ => tokens.SaveChangesAsync(default));
+        var (status, erro) = await SendThroughMiddlewareAsync(_ => Db.SaveChangesAsync(default));
 
         Assert.Equal(409, status);
         Assert.Equal(ErrorCodes.Conflict, erro.Code);

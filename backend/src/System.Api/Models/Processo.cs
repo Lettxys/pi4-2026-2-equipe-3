@@ -8,7 +8,6 @@ public class Processo
 {
     public long Id { get; set; }
     public long UsuarioId { get; set; }
-    public long? QuizId { get; set; }
     public TipoPerfil TipoPerfil { get; set; }
     public TipoDeficiencia TipoDeficiencia { get; set; }
     public StatusProcesso Status { get; set; }
@@ -25,7 +24,6 @@ public class Processo
     public DateTime? ConcluidoEm { get; set; }
 
     public Usuario Usuario { get; set; } = null!;
-    public Quiz? Quiz { get; set; }
     public Dossie? Dossie { get; set; }
     public List<ProcessoEtapa> Etapas { get; set; } = [];
     public List<CondutorAutorizado> Condutores { get; set; } = [];

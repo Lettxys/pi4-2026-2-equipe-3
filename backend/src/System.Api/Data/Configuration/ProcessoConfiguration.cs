@@ -31,10 +31,5 @@ public class ProcessoConfiguration : IEntityTypeConfiguration<Processo>
             .WithMany(u => u.Processos)
             .HasForeignKey(p => p.UsuarioId)
             .OnDelete(DeleteBehavior.Restrict);
-
-        builder.HasOne(p => p.Quiz)
-            .WithOne(q => q.Processo)
-            .HasForeignKey<Processo>(p => p.QuizId)
-            .OnDelete(DeleteBehavior.SetNull);
     }
 }

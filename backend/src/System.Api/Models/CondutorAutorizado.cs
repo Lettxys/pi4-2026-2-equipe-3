@@ -10,11 +10,11 @@ public class CondutorAutorizado
     public long ProcessoId { get; set; }
     public long? UsuarioId { get; set; }
     public short Posicao { get; set; }
-    public string Nome { get; set; } = null!;
-    public string Cpf { get; set; } = null!;
-    public string CnhNumero { get; set; } = null!;
+    public string? Nome { get; set; }
+    public string? Cpf { get; set; }
+    public string? CnhNumero { get; set; }
     public DateOnly? CnhValidade { get; set; }
-    public Parentesco Parentesco { get; set; }
+    public Parentesco? Parentesco { get; set; }
     public DateTime CriadoEm { get; set; }
 
     public Processo Processo { get; set; } = null!;

@@ -17,6 +17,10 @@ public interface IProcessService
 
     Task<List<DocumentChecklistItemResponse>> GetDocumentChecklistAsync(long userId, long processId, CancellationToken cancellationToken);
 
+    Task<List<DocumentItemResponse>> ListDocumentsAsync(long userId, long processId, CancellationToken cancellationToken);
+
+    Task<DownloadedFileResult> DownloadDocumentAsync(long userId, long processId, long documentId, CancellationToken cancellationToken);
+
     Task<DocumentValidationResponse> ValidateDocumentAsync(long userId, long processId, long documentId, CancellationToken cancellationToken);
 
     Task RemoveDocumentAsync(long userId, long processId, long documentId, CancellationToken cancellationToken);
@@ -25,5 +29,17 @@ public interface IProcessService
 
     Task<StepGuidanceResponse> GetStepGuidanceAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken);
 
-    Task<StepValidationResponse> ValidateStepAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken);
+    Task<StepDataResponse> GetStepDataAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken);
+
+    Task<SaveStepDataResponse> SaveStepDataAsync(long userId, long processId, short stepNumber, SaveStepDataRequest request, CancellationToken cancellationToken);
+
+    Task<StepValidationResponse> ValidateStepAsync(long userId, long processId, short stepNumber, CancellationToken cancellationToken, bool financed = false);
+
+    Task<List<AgencyStatusResponse>> GetAgenciesAsync(long userId, long processId, CancellationToken cancellationToken);
+
+    Task<ProcessReviewResponse> GetReviewAsync(long userId, long processId, CancellationToken cancellationToken);
+
+    Task<DossierResponse> GenerateDossierAsync(long userId, long processId, CancellationToken cancellationToken);
+
+    Task<DownloadedFileResult> DownloadDossierAsync(long userId, long processId, CancellationToken cancellationToken);
 }

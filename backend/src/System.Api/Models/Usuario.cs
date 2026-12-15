@@ -26,7 +26,5 @@ public class Usuario
     public DateTime? AnonimizadoEm { get; set; }
 
     public List<Processo> Processos { get; set; } = [];
-    public List<Quiz> Quizzes { get; set; } = [];
-    public List<TokenRedefinicaoSenha> TokensRedefinicaoSenha { get; set; } = [];
     public List<CondutorAutorizado> Conducoes { get; set; } = [];
 }

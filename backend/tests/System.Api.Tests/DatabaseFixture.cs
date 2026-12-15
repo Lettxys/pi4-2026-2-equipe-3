@@ -52,8 +52,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
     {
         await using var db = CreateContext();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE usuario, token_redefinicao_senha, token_revogado, quiz, quiz_resposta, processo, etapa, " +
-            "etapa_acao, tipo_documento, etapa_documento, processo_etapa, condutor_autorizado, documento, dossie " +
+            "TRUNCATE usuario, token_revogado, processo, etapa, " +
+            "tipo_documento, etapa_documento, processo_etapa, condutor_autorizado, documento, dossie " +
             "RESTART IDENTITY CASCADE");
     }
 }

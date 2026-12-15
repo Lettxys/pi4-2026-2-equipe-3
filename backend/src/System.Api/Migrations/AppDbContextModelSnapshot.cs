@@ -32,7 +32,6 @@ namespace System.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<string>("CnhNumero")
-                        .IsRequired()
                         .HasMaxLength(11)
                         .HasColumnType("character(11)")
                         .HasColumnName("cnh_numero")
@@ -43,7 +42,6 @@ namespace System.Api.Migrations
                         .HasColumnName("cnh_validade");
 
                     b.Property<string>("Cpf")
-                        .IsRequired()
                         .HasMaxLength(11)
                         .HasColumnType("character(11)")
                         .HasColumnName("cpf")
@@ -54,13 +52,11 @@ namespace System.Api.Migrations
                         .HasColumnName("criado_em");
 
                     b.Property<string>("Nome")
-                        .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)")
                         .HasColumnName("nome");
 
                     b.Property<string>("Parentesco")
-                        .IsRequired()
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)")
                         .HasColumnName("parentesco");
@@ -177,8 +173,6 @@ namespace System.Api.Migrations
 
                     b.ToTable("documento", null, t =>
                         {
-                            t.HasCheckConstraint("ck_documento_data", "data_emissao IS NOT NULL OR data_validade IS NOT NULL");
-
                             t.HasCheckConstraint("ck_documento_status", "status IN ('PENDING', 'VALID', 'EXPIRED', 'REJECTED')");
 
                             t.HasCheckConstraint("ck_documento_tamanho_bytes", "tamanho_bytes <= 10485760");
@@ -283,28 +277,6 @@ namespace System.Api.Migrations
                         });
                 });
 
-            modelBuilder.Entity("System.Api.Models.EtapaAcao", b =>
-                {
-                    b.Property<short>("EtapaId")
-                        .HasColumnType("smallint")
-                        .HasColumnName("etapa_id");
-
-                    b.Property<short>("Ordem")
-                        .HasColumnType("smallint")
-                        .HasColumnName("ordem");
-
-                    b.Property<string>("Descricao")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)")
-                        .HasColumnName("descricao");
-
-                    b.HasKey("EtapaId", "Ordem")
-                        .HasName("pk_etapa_acao");
-
-                    b.ToTable("etapa_acao", (string)null);
-                });
-
             modelBuilder.Entity("System.Api.Models.EtapaDocumento", b =>
                 {
                     b.Property<short>("EtapaId")
@@ -371,10 +343,6 @@ namespace System.Api.Migrations
                         .HasColumnType("date")
                         .HasColumnName("data_ultima_compra_isenta");
 
-                    b.Property<long?>("QuizId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("quiz_id");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(15)
@@ -409,10 +377,6 @@ namespace System.Api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_processo");
-
-                    b.HasIndex("QuizId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_processo_quiz_id");
 
                     b.HasIndex("UsuarioId")
                         .IsUnique()
@@ -470,90 +434,6 @@ namespace System.Api.Migrations
                         });
                 });
 
-            modelBuilder.Entity("System.Api.Models.Quiz", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("ConsentimentoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("consentimento_em");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("criado_em");
-
-                    b.Property<bool?>("Elegivel")
-                        .HasColumnType("boolean")
-                        .HasColumnName("elegivel");
-
-                    b.Property<string>("TipoDeficiencia")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("tipo_deficiencia");
-
-                    b.Property<string>("TipoPerfil")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("tipo_perfil");
-
-                    b.Property<Guid>("TokenAnonimo")
-                        .HasColumnType("uuid")
-                        .HasColumnName("token_anonimo");
-
-                    b.Property<long?>("UsuarioId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("usuario_id");
-
-                    b.Property<DateTime?>("VinculadoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("vinculado_em");
-
-                    b.HasKey("Id")
-                        .HasName("pk_quiz");
-
-                    b.HasIndex("TokenAnonimo")
-                        .IsUnique()
-                        .HasDatabaseName("ix_quiz_token_anonimo");
-
-                    b.HasIndex("UsuarioId")
-                        .HasDatabaseName("ix_quiz_usuario_id");
-
-                    b.ToTable("quiz", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_quiz_tipo_deficiencia", "tipo_deficiencia IN ('PHYSICAL', 'VISUAL', 'HEARING', 'INTELLECTUAL', 'AUTISM', 'DOWN_SYNDROME')");
-
-                            t.HasCheckConstraint("ck_quiz_tipo_perfil", "tipo_perfil IN ('PCD_DRIVER', 'PCD_NON_DRIVER')");
-                        });
-                });
-
-            modelBuilder.Entity("System.Api.Models.QuizResposta", b =>
-                {
-                    b.Property<long>("QuizId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("quiz_id");
-
-                    b.Property<string>("CodigoPergunta")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("codigo_pergunta");
-
-                    b.Property<string>("Resposta")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)")
-                        .HasColumnName("resposta");
-
-                    b.HasKey("QuizId", "CodigoPergunta")
-                        .HasName("pk_quiz_resposta");
-
-                    b.ToTable("quiz_resposta", (string)null);
-                });
-
             modelBuilder.Entity("System.Api.Models.TipoDocumento", b =>
                 {
                     b.Property<short>("Id")
@@ -604,50 +484,6 @@ namespace System.Api.Migrations
 
                             t.HasCheckConstraint("ck_tipo_documento_regra_validade", "regra_validade IN ('DAYS_FROM_ISSUE', 'PRINTED_EXPIRY', 'NONE')");
                         });
-                });
-
-            modelBuilder.Entity("System.Api.Models.TokenRedefinicaoSenha", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("criado_em");
-
-                    b.Property<DateTime>("ExpiraEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("expira_em");
-
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)")
-                        .HasColumnName("token_hash");
-
-                    b.Property<DateTime?>("UsadoEm")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("usado_em");
-
-                    b.Property<long>("UsuarioId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("usuario_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_token_redefinicao_senha");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique()
-                        .HasDatabaseName("ix_token_redefinicao_senha_token_hash");
-
-                    b.HasIndex("UsuarioId")
-                        .HasDatabaseName("ix_token_redefinicao_senha_usuario_id");
-
-                    b.ToTable("token_redefinicao_senha", (string)null);
                 });
 
             modelBuilder.Entity("System.Api.Models.TokenRevogado", b =>
@@ -844,18 +680,6 @@ namespace System.Api.Migrations
                     b.Navigation("Processo");
                 });
 
-            modelBuilder.Entity("System.Api.Models.EtapaAcao", b =>
-                {
-                    b.HasOne("System.Api.Models.Etapa", "Etapa")
-                        .WithMany("Acoes")
-                        .HasForeignKey("EtapaId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_etapa_acao_etapa_etapa_id");
-
-                    b.Navigation("Etapa");
-                });
-
             modelBuilder.Entity("System.Api.Models.EtapaDocumento", b =>
                 {
                     b.HasOne("System.Api.Models.Etapa", "Etapa")
@@ -879,20 +703,12 @@ namespace System.Api.Migrations
 
             modelBuilder.Entity("System.Api.Models.Processo", b =>
                 {
-                    b.HasOne("System.Api.Models.Quiz", "Quiz")
-                        .WithOne("Processo")
-                        .HasForeignKey("System.Api.Models.Processo", "QuizId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_processo_quiz_quiz_id");
-
                     b.HasOne("System.Api.Models.Usuario", "Usuario")
                         .WithMany("Processos")
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_processo_usuario_usuario_id");
-
-                    b.Navigation("Quiz");
 
                     b.Navigation("Usuario");
                 });
@@ -918,41 +734,6 @@ namespace System.Api.Migrations
                     b.Navigation("Processo");
                 });
 
-            modelBuilder.Entity("System.Api.Models.Quiz", b =>
-                {
-                    b.HasOne("System.Api.Models.Usuario", "Usuario")
-                        .WithMany("Quizzes")
-                        .HasForeignKey("UsuarioId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_quiz_usuario_usuario_id");
-
-                    b.Navigation("Usuario");
-                });
-
-            modelBuilder.Entity("System.Api.Models.QuizResposta", b =>
-                {
-                    b.HasOne("System.Api.Models.Quiz", "Quiz")
-                        .WithMany("Respostas")
-                        .HasForeignKey("QuizId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_quiz_resposta_quiz_quiz_id");
-
-                    b.Navigation("Quiz");
-                });
-
-            modelBuilder.Entity("System.Api.Models.TokenRedefinicaoSenha", b =>
-                {
-                    b.HasOne("System.Api.Models.Usuario", "Usuario")
-                        .WithMany("TokensRedefinicaoSenha")
-                        .HasForeignKey("UsuarioId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_token_redefinicao_senha_usuario_usuario_id");
-
-                    b.Navigation("Usuario");
-                });
-
             modelBuilder.Entity("System.Api.Models.CondutorAutorizado", b =>
                 {
                     b.Navigation("Documentos");
@@ -960,8 +741,6 @@ namespace System.Api.Migrations
 
             modelBuilder.Entity("System.Api.Models.Etapa", b =>
                 {
-                    b.Navigation("Acoes");
-
                     b.Navigation("DocumentosExigidos");
                 });
 
@@ -976,22 +755,11 @@ namespace System.Api.Migrations
                     b.Navigation("Etapas");
                 });
 
-            modelBuilder.Entity("System.Api.Models.Quiz", b =>
-                {
-                    b.Navigation("Processo");
-
-                    b.Navigation("Respostas");
-                });
-
             modelBuilder.Entity("System.Api.Models.Usuario", b =>
                 {
                     b.Navigation("Conducoes");
 
                     b.Navigation("Processos");
-
-                    b.Navigation("Quizzes");
-
-                    b.Navigation("TokensRedefinicaoSenha");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -301,7 +302,7 @@ public sealed class ProcessRoutesTests(DatabaseFixture fixture) : DatabaseTest(f
     }
 
     [Fact]
-    public async Task UploadDocument_ThrowsValidation_WhenMissingDates()
+    public async Task UploadDocument_CreatesDocument_WithoutDates()
     {
         var user = await SaveAsync(NewUsuario("upload2@example.com", "52998224725"));
         var process = await SaveAsync(NewProcesso(user.Id, StatusProcesso.IN_PROGRESS));
@@ -328,7 +329,48 @@ public sealed class ProcessRoutesTests(DatabaseFixture fixture) : DatabaseTest(f
             DocumentType = "MEDICAL_REPORT_IPI",
         };
 
-        await Assert.ThrowsAsync<AppException>(() => service.UploadDocumentAsync(user.Id, process.Id, request, file, CancellationToken.None));
+        var result = await service.UploadDocumentAsync(user.Id, process.Id, request, file, CancellationToken.None);
+
+        Assert.True(result.DocumentId > 0);
+        Assert.Equal("MEDICAL_REPORT_IPI", result.DocumentType);
+        Assert.Null(result.ExpirationDate);
+    }
+
+    [Fact]
+    public async Task UploadDocument_CreatesDriverAutomatically_WhenDriverPositionProvided()
+    {
+        var user = await SaveAsync(NewUsuario("upload-drv@example.com", "52998224725"));
+        var process = await SaveAsync(NewProcesso(user.Id, StatusProcesso.IN_PROGRESS));
+        await SaveAsync(new TipoDocumento
+        {
+            Codigo = "DRIVER_LICENSE",
+            Nome = "CNH do condutor",
+            Dono = DonoDocumento.DRIVER,
+            RegraValidade = RegraValidade.PRINTED_EXPIRY,
+        });
+
+        var service = CreateService();
+        var content = "img"u8.ToArray();
+        var file = new FormFile(new MemoryStream(content), 0, content.Length, "file", "cnh.png")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "image/png",
+        };
+
+        var request = new UploadDocumentRequest
+        {
+            File = file,
+            DocumentType = "DRIVER_LICENSE",
+            DriverPosition = 1,
+        };
+
+        var result = await service.UploadDocumentAsync(user.Id, process.Id, request, file, CancellationToken.None);
+
+        Assert.True(result.DocumentId > 0);
+        await using var db2 = Fixture.CreateContext();
+        var driver = await db2.CondutoresAutorizados.SingleAsync(c => c.ProcessoId == process.Id);
+        Assert.Equal((short)1, driver.Posicao);
+        Assert.Null(driver.Cpf);
     }
 
     [Fact]
@@ -482,11 +524,11 @@ public sealed class ProcessRoutesTests(DatabaseFixture fixture) : DatabaseTest(f
     }
 
     [Fact]
-    public async Task GetStepGuidance_ReturnsStepGuidanceAndActions()
+    public async Task GetStepGuidance_ReturnsStepGuidance()
     {
         var user = await SaveAsync(NewUsuario("guidance@example.com", "52998224725"));
         var process = await SaveAsync(NewProcesso(user.Id, StatusProcesso.IN_PROGRESS));
-        var etapa = await SaveAsync(new Etapa
+        await SaveAsync(new Etapa
         {
             Id = 20,
             TipoPerfil = TipoPerfil.PCD_NON_DRIVER,
@@ -494,12 +536,6 @@ public sealed class ProcessRoutesTests(DatabaseFixture fixture) : DatabaseTest(f
             Titulo = "Laudo Médico",
             Orgao = Orgao.DETRAN,
             ExplicacaoSimplificada = "Obter laudo com médico credenciado",
-        });
-        await SaveAsync(new EtapaAcao
-        {
-            EtapaId = etapa.Id,
-            Ordem = 1,
-            Descricao = "Agendar consulta médica",
         });
 
         var service = CreateService();
@@ -509,8 +545,7 @@ public sealed class ProcessRoutesTests(DatabaseFixture fixture) : DatabaseTest(f
         Assert.Equal("Laudo Médico", result.Title);
         Assert.Equal(Orgao.DETRAN, result.Agency);
         Assert.Equal("Obter laudo com médico credenciado", result.SimplifiedExplanation);
-        var action = Assert.Single(result.ActionSteps);
-        Assert.Equal("Agendar consulta médica", action);
+        Assert.Empty(result.ActionSteps);
         Assert.Equal("Esta solicitação vale exclusivamente para veículos novos (0 km).", result.Notice);
     }
 
@@ -629,9 +664,101 @@ public sealed class ProcessRoutesTests(DatabaseFixture fixture) : DatabaseTest(f
         Assert.Equal("DOCUMENT_MISSING", error.Code);
     }
 
+    [Fact]
+    public async Task SaveAndGetStepData_PersistsVehicleData()
+    {
+        var user = await SaveAsync(NewUsuario("step-save@example.com", "52998224725"));
+        var process = await SaveAsync(NewProcesso(user.Id, StatusProcesso.DRAFT));
+        await SaveAsync(new Etapa
+        {
+            Id = 50,
+            TipoPerfil = TipoPerfil.PCD_NON_DRIVER,
+            Ordem = 6,
+            Titulo = "Dados do veículo",
+            ExplicacaoSimplificada = "Informe o veículo",
+        });
+
+        var service = CreateService();
+        var saveRequest = new SaveStepDataRequest
+        {
+            Values = new Dictionary<string, JsonElement>
+            {
+                ["vehicle.model"] = JsonSerializer.SerializeToElement("Onix Plus"),
+                ["vehicle.value"] = JsonSerializer.SerializeToElement(95000.50m),
+            },
+        };
+
+        await service.SaveStepDataAsync(user.Id, process.Id, 6, saveRequest, CancellationToken.None);
+        var stepData = await service.GetStepDataAsync(user.Id, process.Id, 6, CancellationToken.None);
+
+        Assert.Equal((short)6, stepData.StepNumber);
+        Assert.Equal("Onix Plus", stepData.Fields.First(f => f.Name == "vehicle.model").Value);
+        Assert.Equal(95000.50m, stepData.Fields.First(f => f.Name == "vehicle.value").Value);
+    }
+
+    [Fact]
+    public async Task GenerateAndDownloadDossier_CreatesZipAndCompletesProcess()
+    {
+        var user = await SaveAsync(NewUsuario("dossier@example.com", "52998224725"));
+        var process = await SaveAsync(new Processo
+        {
+            UsuarioId = user.Id,
+            TipoPerfil = TipoPerfil.PCD_DRIVER,
+            TipoDeficiencia = TipoDeficiencia.PHYSICAL,
+            Status = StatusProcesso.IN_PROGRESS,
+            VeiculoModelo = "Fiat Cronos",
+            AceiteZeroKmEm = DateTime.UtcNow,
+            CriadoEm = DateTime.UtcNow,
+            AtualizadoEm = DateTime.UtcNow,
+        });
+
+        var tipoDoc = await SaveAsync(new TipoDocumento
+        {
+            Codigo = "ID_CARD",
+            Nome = "RG",
+            Dono = DonoDocumento.HOLDER,
+            RegraValidade = RegraValidade.NONE,
+        });
+        var etapa = await SaveAsync(new Etapa
+        {
+            Id = 60,
+            TipoPerfil = TipoPerfil.PCD_DRIVER,
+            Ordem = 1,
+            Titulo = "Documentos Pessoais",
+            ExplicacaoSimplificada = "Envie RG",
+        });
+        await SaveAsync(new EtapaDocumento { EtapaId = etapa.Id, TipoDocumentoId = tipoDoc.Id });
+
+        var service = CreateService();
+        var content = "pdf-data"u8.ToArray();
+        var file = new FormFile(new MemoryStream(content), 0, content.Length, "file", "rg.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf",
+        };
+        await service.UploadDocumentAsync(user.Id, process.Id, new UploadDocumentRequest { File = file, DocumentType = "ID_CARD" }, file, CancellationToken.None);
+
+        var review = await service.GetReviewAsync(user.Id, process.Id, CancellationToken.None);
+        Assert.True(review.CanConclude);
+
+        var dossier = await service.GenerateDossierAsync(user.Id, process.Id, CancellationToken.None);
+        Assert.Equal(StatusDossie.GENERATED, dossier.Status);
+        Assert.Equal(1, dossier.TotalDocumentsIncluded);
+
+        var download = await service.DownloadDossierAsync(user.Id, process.Id, CancellationToken.None);
+        Assert.Equal("application/zip", download.ContentType);
+        Assert.NotEmpty(download.Content);
+
+        await using var db2 = Fixture.CreateContext();
+        var updatedProcess = await db2.Processos.FindAsync(process.Id);
+        Assert.Equal(StatusProcesso.COMPLETED, updatedProcess!.Status);
+    }
+
     private sealed class FakeStorage : IStorage
     {
-        public string ResolvePath(string relativePath) => Path.Combine(Path.GetTempPath(), relativePath);
+        private readonly string root = Path.Combine(Path.GetTempPath(), "pi4-tests");
+
+        public string ResolvePath(string relativePath) => Path.Combine(root, relativePath);
 
         public void Delete(string relativePath)
         {

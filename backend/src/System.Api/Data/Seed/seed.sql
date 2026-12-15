@@ -1,7 +1,7 @@
 BEGIN;
 
-TRUNCATE usuario, token_redefinicao_senha, token_revogado, quiz, quiz_resposta, processo, etapa, etapa_acao,
-         tipo_documento, etapa_documento, processo_etapa, condutor_autorizado, documento, dossie
+TRUNCATE usuario, token_revogado, processo, etapa, tipo_documento, etapa_documento,
+         processo_etapa, condutor_autorizado, documento, dossie
     RESTART IDENTITY CASCADE;
 
 INSERT INTO tipo_documento (id, codigo, nome, dono, regra_validade, validade_dias) VALUES
@@ -14,86 +14,52 @@ INSERT INTO tipo_documento (id, codigo, nome, dono, regra_validade, validade_dia
 (7, 'SPECIAL_DRIVER_LICENSE', 'CNH especial com restrições', 'HOLDER', 'PRINTED_EXPIRY', NULL),
 (8, 'DRIVER_LICENSE', 'CNH do condutor autorizado', 'DRIVER', 'PRINTED_EXPIRY', NULL),
 (9, 'IPI_AUTHORIZATION', 'Autorização de isenção do IPI', 'HOLDER', 'DAYS_FROM_ISSUE', 270),
-(10, 'ICMS_AUTHORIZATION', 'Autorização de isenção do ICMS', 'HOLDER', 'DAYS_FROM_ISSUE', 270);
+(10, 'ICMS_AUTHORIZATION', 'Autorização de isenção do ICMS', 'HOLDER', 'DAYS_FROM_ISSUE', 270),
+(11, 'DRIVER_ID_CARD', 'RG do condutor autorizado', 'DRIVER', 'NONE', NULL),
+(12, 'AUDIOGRAM', 'Audiograma', 'HOLDER', 'NONE', NULL),
+(13, 'REPRESENTATIVE_ID', 'Identidade do representante legal', 'HOLDER', 'NONE', NULL),
+(14, 'REPRESENTATION_PROOF', 'Comprovante de representação legal', 'HOLDER', 'NONE', NULL),
+(15, 'POLICE_REPORT', 'Boletim de ocorrência', 'HOLDER', 'NONE', NULL),
+(16, 'VEHICLE_WRITEOFF', 'Comprovante de baixa do veículo', 'HOLDER', 'NONE', NULL),
+(17, 'VEHICLE_PROPOSAL', 'Proposta do veículo', 'HOLDER', 'NONE', NULL);
 
 INSERT INTO etapa (id, tipo_perfil, ordem, titulo, orgao, explicacao_simplificada) VALUES
 (1, 'PCD_DRIVER', 1, 'Documentos Pessoais', NULL,
-    'Envie seu RG ou CIN, seu CPF e um comprovante de residência com no máximo 3 meses. Todos os pedidos usam esses documentos.'),
+    'Envie seu RG ou CIN, seu CPF e um comprovante de residência com no máximo 3 meses.'),
 (2, 'PCD_DRIVER', 2, 'Obtenção do Laudo Médico', 'CLINIC',
-    'O laudo é o documento em que o médico confirma a deficiência. A Receita Federal (IPI) e a Secretaria da Fazenda (ICMS e IPVA) usam modelos diferentes, por isso você precisa de dois laudos.'),
+    'Envie o laudo médico para o IPI e o laudo para o ICMS e IPVA.'),
 (3, 'PCD_DRIVER', 3, 'CNH Especial com Restrição', 'DETRAN',
-    'Para pedir a isenção como condutor, sua CNH precisa trazer as restrições e adaptações do seu caso. Sem elas, os órgãos negam o pedido.'),
-(4, 'PCD_DRIVER', 4, 'Solicitação de Isenção de IPI no SISEN', 'RECEITA_FEDERAL',
-    'Você faz o pedido do IPI pela internet, no SISEN da Receita Federal, com a sua conta gov.br. Se estiver tudo certo, a resposta sai em até 72 horas, e a autorização vale 270 dias.'),
-(5, 'PCD_DRIVER', 5, 'Solicitação de Isenção de ICMS e IPVA', 'SEFAZ',
-    'Você pede o ICMS à Secretaria da Fazenda do Ceará pelo sistema Tramita e junta uma declaração de que tem dinheiro ou bens para pagar o carro. A autorização vale 270 dias. Depois, com o carro já no seu nome, você pede o IPVA.'),
-(6, 'PCD_DRIVER', 6, 'Faturamento na Concessionária', 'DEALERSHIP',
-    'Leve as autorizações do IPI e do ICMS dentro da validade. Antes de assinar, confira se o preço cabe no limite e se a nota fiscal traz seu CPF e o valor do imposto dispensado.'),
+    'Envie sua CNH especial com as restrições e adaptações do seu caso.'),
+(4, 'PCD_DRIVER', 4, 'Solicitação de Isenção de IPI e ICMS', 'RECEITA_FEDERAL',
+    'Envie as autorizações de isenção quando os pedidos forem aprovados.'),
+(5, 'PCD_DRIVER', 5, 'Renda e acesso gov.br', 'SEFAZ',
+    'Envie a declaração de disponibilidade financeira (dispensada em caso de financiamento).'),
+(6, 'PCD_DRIVER', 6, 'Dados do veículo e faturamento', 'DEALERSHIP',
+    'Informe o modelo e o valor do veículo 0 km dentro do limite legal.'),
 (7, 'PCD_NON_DRIVER', 1, 'Documentos Pessoais', NULL,
-    'Envie seu RG ou CIN, seu CPF e um comprovante de residência com no máximo 3 meses. Todos os pedidos usam esses documentos.'),
+    'Envie seu RG ou CIN, seu CPF e um comprovante de residência com no máximo 3 meses.'),
 (8, 'PCD_NON_DRIVER', 2, 'Obtenção do Laudo Médico', 'CLINIC',
-    'O laudo é o documento em que o médico confirma a deficiência. A Receita Federal (IPI) e a Secretaria da Fazenda (ICMS e IPVA) usam modelos diferentes, por isso você precisa de dois laudos.'),
+    'Envie o laudo médico para o IPI e o laudo para o ICMS e IPVA.'),
 (9, 'PCD_NON_DRIVER', 3, 'Indicação de Condutores', NULL,
-    'Como você não vai dirigir, indique até 3 pessoas para dirigir o carro. Cada uma envia a própria CNH, dentro da validade.'),
-(10, 'PCD_NON_DRIVER', 4, 'Solicitação de Isenção de IPI no SISEN', 'RECEITA_FEDERAL',
-    'Você faz o pedido do IPI pela internet, no SISEN da Receita Federal, com a sua conta gov.br. Se estiver tudo certo, a resposta sai em até 72 horas, e a autorização vale 270 dias.'),
-(11, 'PCD_NON_DRIVER', 5, 'Solicitação de Isenção de ICMS e IPVA', 'SEFAZ',
-    'Você pede o ICMS à Secretaria da Fazenda do Ceará pelo sistema Tramita e junta uma declaração de que tem dinheiro ou bens para pagar o carro. A autorização vale 270 dias. Depois, com o carro já no seu nome, você pede o IPVA.'),
-(12, 'PCD_NON_DRIVER', 6, 'Faturamento na Concessionária', 'DEALERSHIP',
-    'Leve as autorizações do IPI e do ICMS dentro da validade. Antes de assinar, confira se o preço cabe no limite e se a nota fiscal traz seu CPF e o valor do imposto dispensado.');
-
-INSERT INTO etapa_acao (etapa_id, ordem, descricao) VALUES
-(1, 1, 'Separar o RG (ou a CIN) e o CPF'),
-(1, 2, 'Pegar um comprovante de residência emitido nos últimos 3 meses'),
-(1, 3, 'Enviar os arquivos em PDF, JPG ou PNG'),
-(2, 1, 'Agendar consulta com médico credenciado'),
-(2, 2, 'Solicitar o preenchimento do formulário padrão de isenção'),
-(2, 3, 'Conferir a data de emissão e realizar o upload no sistema'),
-(3, 1, 'Agendar a perícia médica no Detran'),
-(3, 2, 'Fazer o exame prático em veículo adaptado'),
-(3, 3, 'Conferir se as restrições aparecem na CNH nova'),
-(4, 1, 'Entrar no SISEN com a conta gov.br'),
-(4, 2, 'Preencher o pedido e anexar o laudo do IPI'),
-(4, 3, 'Enviar aqui a autorização quando o pedido for aprovado'),
-(5, 1, 'Preencher a declaração de disponibilidade financeira'),
-(5, 2, 'Abrir o pedido de ICMS no Tramita com o laudo do ICMS'),
-(5, 3, 'Enviar aqui a autorização quando o pedido for aprovado'),
-(5, 4, 'Pedir a isenção do IPVA depois que o carro estiver no seu nome'),
-(6, 1, 'Entregar as autorizações do IPI e do ICMS dentro da validade'),
-(6, 2, 'Conferir se o preço do carro está dentro do limite da isenção'),
-(6, 3, 'Conferir se a nota fiscal traz seu CPF e o imposto dispensado'),
-(7, 1, 'Separar o RG (ou a CIN) e o CPF'),
-(7, 2, 'Pegar um comprovante de residência emitido nos últimos 3 meses'),
-(7, 3, 'Enviar os arquivos em PDF, JPG ou PNG'),
-(8, 1, 'Agendar consulta com médico credenciado'),
-(8, 2, 'Solicitar o preenchimento do formulário padrão de isenção'),
-(8, 3, 'Conferir a data de emissão e realizar o upload no sistema'),
-(9, 1, 'Cadastrar até 3 condutores que morem na sua cidade'),
-(9, 2, 'Enviar a CNH de cada condutor'),
-(9, 3, 'Conferir se as CNHs estão dentro da validade'),
-(10, 1, 'Entrar no SISEN com a conta gov.br'),
-(10, 2, 'Preencher o pedido e anexar o laudo do IPI'),
-(10, 3, 'Indicar os condutores pelo ChatRFB, na opção Protocolar Processo'),
-(10, 4, 'Enviar aqui a autorização quando o pedido for aprovado'),
-(11, 1, 'Preencher a declaração de disponibilidade financeira'),
-(11, 2, 'Abrir o pedido de ICMS no Tramita com o laudo do ICMS'),
-(11, 3, 'Enviar aqui a autorização quando o pedido for aprovado'),
-(11, 4, 'Pedir a isenção do IPVA depois que o carro estiver no seu nome'),
-(12, 1, 'Entregar as autorizações do IPI e do ICMS dentro da validade'),
-(12, 2, 'Conferir se o preço do carro está dentro do limite da isenção'),
-(12, 3, 'Conferir se a nota fiscal traz seu CPF e o imposto dispensado');
+    'Envie os documentos de até 3 condutores autorizados.'),
+(10, 'PCD_NON_DRIVER', 4, 'Solicitação de Isenção de IPI e ICMS', 'RECEITA_FEDERAL',
+    'Envie as autorizações de isenção quando os pedidos forem aprovados.'),
+(11, 'PCD_NON_DRIVER', 5, 'Renda e acesso gov.br', 'SEFAZ',
+    'Envie a declaração de disponibilidade financeira (dispensada em caso de financiamento).'),
+(12, 'PCD_NON_DRIVER', 6, 'Dados do veículo e faturamento', 'DEALERSHIP',
+    'Informe o modelo e o valor do veículo 0 km dentro do limite legal.');
 
 INSERT INTO etapa_documento (etapa_id, tipo_documento_id) VALUES
 (1, 3), (1, 4), (1, 5),
 (2, 1), (2, 2),
 (3, 7),
-(4, 9),
-(5, 6), (5, 10),
+(4, 9), (4, 10),
+(5, 6),
 (7, 3), (7, 4), (7, 5),
 (8, 1), (8, 2),
 (9, 8),
-(10, 9),
-(11, 6), (11, 10);
+(10, 9), (10, 10),
+(11, 6);
 
 INSERT INTO usuario (id, nome_completo, cpf, email, telefone, data_nascimento, papel, cep, logradouro, numero, complemento, bairro, cidade, uf, criado_em, atualizado_em) VALUES
 (1, 'Emanuel Carvalho', NULL, 'admin@example.com', NULL, NULL, 'ADMIN', NULL, NULL, NULL, NULL, NULL, NULL, NULL, now() - interval '120 days', now() - interval '120 days'),
@@ -120,52 +86,28 @@ INSERT INTO usuario (id, nome_completo, cpf, email, telefone, data_nascimento, p
 -- senha de todos os usuários: Senha@123
 UPDATE usuario SET senha_hash = 'argon2id$v=19$m=65536,t=3,p=4$YNzvskN8JBPzXnRTQNtD9w==$0VhA08jUJFGMjkhZhSC3A0kX0qC0Ax9U8ZZIo7C7gck=';
 
-INSERT INTO token_redefinicao_senha (usuario_id, token_hash, expira_em, criado_em)
-SELECT id, encode(sha256(gen_random_uuid()::text::bytea), 'hex'), now() + interval '30 minutes', now()
-FROM usuario
-WHERE id BETWEEN 2 AND 11;
-
 INSERT INTO token_revogado (jti, expira_em)
 SELECT gen_random_uuid()::text, now() + interval '1 hour'
 FROM generate_series(1, 10);
 
-INSERT INTO quiz (id, usuario_id, token_anonimo, tipo_perfil, tipo_deficiencia, elegivel, consentimento_em, criado_em, vinculado_em) VALUES
-(1, 2, gen_random_uuid(), 'PCD_DRIVER', 'PHYSICAL', true, now() - interval '54 days 1 hour', now() - interval '54 days 1 hour', now() - interval '54 days'),
-(2, 4, gen_random_uuid(), 'PCD_DRIVER', 'PHYSICAL', true, now() - interval '48 days 1 hour', now() - interval '48 days 1 hour', now() - interval '48 days'),
-(3, 5, gen_random_uuid(), 'PCD_DRIVER', 'PHYSICAL', true, now() - interval '45 days 1 hour', now() - interval '45 days 1 hour', now() - interval '45 days'),
-(4, 7, gen_random_uuid(), 'PCD_NON_DRIVER', 'VISUAL', true, now() - interval '39 days 1 hour', now() - interval '39 days 1 hour', now() - interval '39 days'),
-(5, 9, gen_random_uuid(), 'PCD_NON_DRIVER', 'AUTISM', true, now() - interval '33 days 1 hour', now() - interval '33 days 1 hour', now() - interval '33 days'),
-(6, 11, gen_random_uuid(), 'PCD_NON_DRIVER', 'PHYSICAL', true, now() - interval '27 days 1 hour', now() - interval '27 days 1 hour', now() - interval '27 days'),
-(7, 12, gen_random_uuid(), 'PCD_DRIVER', 'PHYSICAL', true, now() - interval '3 days 1 hour', now() - interval '3 days 1 hour', now() - interval '3 days'),
-(8, 14, gen_random_uuid(), 'PCD_DRIVER', 'PHYSICAL', true, now() - interval '21 days 1 hour', now() - interval '21 days 1 hour', now() - interval '21 days'),
-(9, 16, gen_random_uuid(), 'PCD_NON_DRIVER', 'PHYSICAL', true, now() - interval '26 days 1 hour', now() - interval '26 days 1 hour', now() - interval '26 days'),
-(10, 17, gen_random_uuid(), 'PCD_DRIVER', 'PHYSICAL', true, now() - interval '13 days 1 hour', now() - interval '13 days 1 hour', now() - interval '13 days'),
-(11, 20, gen_random_uuid(), 'PCD_DRIVER', 'HEARING', true, now() - interval '3 days 1 hour', now() - interval '3 days 1 hour', now() - interval '3 days'),
-(12, NULL, gen_random_uuid(), 'PCD_NON_DRIVER', 'VISUAL', true, now() - interval '9 days', now() - interval '9 days', NULL);
-
-INSERT INTO quiz_resposta (quiz_id, codigo_pergunta, resposta)
-SELECT id, 'profileType', tipo_perfil FROM quiz WHERE tipo_perfil IS NOT NULL
-UNION ALL
-SELECT id, 'disabilityType', tipo_deficiencia FROM quiz WHERE tipo_deficiencia IS NOT NULL;
-
-INSERT INTO processo (id, usuario_id, quiz_id, tipo_perfil, tipo_deficiencia, status, cnh_numero, cnh_validade, cnh_possui_restricao, veiculo_modelo, veiculo_valor, data_prevista_compra, data_ultima_compra_isenta, aceite_zero_km_em, criado_em, atualizado_em, concluido_em) VALUES
-(1, 2, 1, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '25970723270', current_date + 1460, true, 'Chevrolet Onix Plus LT 1.0 Turbo', 98990.00, current_date + 10, NULL, now() - interval '53 days', now() - interval '53 days', now() - interval '28 days', now() - interval '28 days'),
-(2, 3, NULL, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '52826175298', current_date + 1100, true, 'Hyundai HB20S Comfort 1.0', 94590.00, current_date + 15, NULL, now() - interval '50 days', now() - interval '50 days', now() - interval '25 days', now() - interval '25 days'),
-(3, 4, 2, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '54361834786', current_date + 900, true, 'Fiat Cronos Drive 1.3', 92990.00, current_date + 20, NULL, now() - interval '47 days', now() - interval '47 days', now() - interval '22 days', now() - interval '22 days'),
-(4, 5, 3, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '37518456754', current_date + 2200, true, 'Volkswagen Virtus TSI', 119990.00, current_date + 25, NULL, now() - interval '44 days', now() - interval '44 days', now() - interval '19 days', now() - interval '19 days'),
-(5, 6, NULL, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '91779445216', current_date + 1300, true, 'Nissan Kicks Sense', 117490.00, current_date + 30, NULL, now() - interval '41 days', now() - interval '41 days', now() - interval '16 days', now() - interval '16 days'),
-(6, 7, 4, 'PCD_NON_DRIVER', 'VISUAL', 'COMPLETED', NULL, NULL, NULL, 'Toyota Yaris Sedan XL', 109990.00, current_date + 12, NULL, now() - interval '38 days', now() - interval '38 days', now() - interval '13 days', now() - interval '13 days'),
-(7, 8, NULL, 'PCD_NON_DRIVER', 'DOWN_SYNDROME', 'COMPLETED', NULL, NULL, NULL, 'Renault Kwid Zen 1.0', 69990.00, current_date + 18, NULL, now() - interval '35 days', now() - interval '35 days', now() - interval '10 days', now() - interval '10 days'),
-(8, 9, 5, 'PCD_NON_DRIVER', 'AUTISM', 'COMPLETED', NULL, NULL, NULL, 'Volkswagen T-Cross Sense', 117990.00, current_date + 22, NULL, now() - interval '32 days', now() - interval '32 days', now() - interval '7 days', now() - interval '7 days'),
-(9, 10, NULL, 'PCD_NON_DRIVER', 'INTELLECTUAL', 'COMPLETED', NULL, NULL, NULL, 'Fiat Pulse Drive 1.3', 104990.00, current_date + 28, NULL, now() - interval '29 days', now() - interval '29 days', now() - interval '4 days', now() - interval '4 days'),
-(10, 11, 6, 'PCD_NON_DRIVER', 'PHYSICAL', 'COMPLETED', NULL, NULL, NULL, 'Hyundai Creta Action', 119490.00, current_date + 35, NULL, now() - interval '26 days', now() - interval '26 days', now() - interval '1 day', now() - interval '1 day'),
-(11, 12, 7, 'PCD_DRIVER', 'PHYSICAL', 'DRAFT', NULL, NULL, NULL, 'Fiat Argo Drive 1.0', 86990.00, current_date + 90, NULL, now() - interval '2 days', now() - interval '2 days', now() - interval '1 day', NULL),
-(12, 13, NULL, 'PCD_NON_DRIVER', 'AUTISM', 'DRAFT', NULL, NULL, NULL, NULL, NULL, NULL, NULL, now() - interval '1 day', now() - interval '1 day', now() - interval '1 day', NULL),
-(13, 14, 8, 'PCD_DRIVER', 'PHYSICAL', 'IN_PROGRESS', NULL, NULL, NULL, 'Chevrolet Onix LT 1.0', 89990.00, current_date + 75, NULL, now() - interval '20 days', now() - interval '20 days', now() - interval '12 days', NULL),
-(14, 15, NULL, 'PCD_NON_DRIVER', 'DOWN_SYNDROME', 'IN_PROGRESS', NULL, NULL, NULL, 'Renault Kardian Evolution', 112990.00, current_date + 60, NULL, now() - interval '15 days', now() - interval '15 days', now() - interval '1 day', NULL),
-(15, 16, 9, 'PCD_NON_DRIVER', 'PHYSICAL', 'IN_PROGRESS', NULL, NULL, NULL, 'Volkswagen Polo Track', 84990.00, current_date + 45, NULL, now() - interval '25 days', now() - interval '25 days', now() - interval '13 days', NULL),
-(16, 17, 10, 'PCD_DRIVER', 'PHYSICAL', 'BLOCKED', NULL, NULL, NULL, 'Fiat Cronos Drive 1.3', 92990.00, current_date + 50, NULL, now() - interval '12 days', now() - interval '12 days', now() - interval '5 days', NULL),
-(17, 18, NULL, 'PCD_NON_DRIVER', 'VISUAL', 'BLOCKED', NULL, NULL, NULL, 'Hyundai HB20 Comfort 1.0', 89990.00, current_date + 40, NULL, now() - interval '6 days', now() - interval '6 days', now() - interval '3 days', NULL);
+INSERT INTO processo (id, usuario_id, tipo_perfil, tipo_deficiencia, status, cnh_numero, cnh_validade, cnh_possui_restricao, veiculo_modelo, veiculo_valor, data_prevista_compra, data_ultima_compra_isenta, aceite_zero_km_em, criado_em, atualizado_em, concluido_em) VALUES
+(1, 2, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '25970723270', current_date + 1460, true, 'Chevrolet Onix Plus LT 1.0 Turbo', 98990.00, current_date + 10, NULL, now() - interval '53 days', now() - interval '53 days', now() - interval '28 days', now() - interval '28 days'),
+(2, 3, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '52826175298', current_date + 1100, true, 'Hyundai HB20S Comfort 1.0', 94590.00, current_date + 15, NULL, now() - interval '50 days', now() - interval '50 days', now() - interval '25 days', now() - interval '25 days'),
+(3, 4, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '54361834786', current_date + 900, true, 'Fiat Cronos Drive 1.3', 92990.00, current_date + 20, NULL, now() - interval '47 days', now() - interval '47 days', now() - interval '22 days', now() - interval '22 days'),
+(4, 5, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '37518456754', current_date + 2200, true, 'Volkswagen Virtus TSI', 119990.00, current_date + 25, NULL, now() - interval '44 days', now() - interval '44 days', now() - interval '19 days', now() - interval '19 days'),
+(5, 6, 'PCD_DRIVER', 'PHYSICAL', 'COMPLETED', '91779445216', current_date + 1300, true, 'Nissan Kicks Sense', 117490.00, current_date + 30, NULL, now() - interval '41 days', now() - interval '41 days', now() - interval '16 days', now() - interval '16 days'),
+(6, 7, 'PCD_NON_DRIVER', 'VISUAL', 'COMPLETED', NULL, NULL, NULL, 'Toyota Yaris Sedan XL', 109990.00, current_date + 12, NULL, now() - interval '38 days', now() - interval '38 days', now() - interval '13 days', now() - interval '13 days'),
+(7, 8, 'PCD_NON_DRIVER', 'DOWN_SYNDROME', 'COMPLETED', NULL, NULL, NULL, 'Renault Kwid Zen 1.0', 69990.00, current_date + 18, NULL, now() - interval '35 days', now() - interval '35 days', now() - interval '10 days', now() - interval '10 days'),
+(8, 9, 'PCD_NON_DRIVER', 'AUTISM', 'COMPLETED', NULL, NULL, NULL, 'Volkswagen T-Cross Sense', 117990.00, current_date + 22, NULL, now() - interval '32 days', now() - interval '32 days', now() - interval '7 days', now() - interval '7 days'),
+(9, 10, 'PCD_NON_DRIVER', 'INTELLECTUAL', 'COMPLETED', NULL, NULL, NULL, 'Fiat Pulse Drive 1.3', 104990.00, current_date + 28, NULL, now() - interval '29 days', now() - interval '29 days', now() - interval '4 days', now() - interval '4 days'),
+(10, 11, 'PCD_NON_DRIVER', 'PHYSICAL', 'COMPLETED', NULL, NULL, NULL, 'Hyundai Creta Action', 119490.00, current_date + 35, NULL, now() - interval '26 days', now() - interval '26 days', now() - interval '1 day', now() - interval '1 day'),
+(11, 12, 'PCD_DRIVER', 'PHYSICAL', 'DRAFT', NULL, NULL, NULL, 'Fiat Argo Drive 1.0', 86990.00, current_date + 90, NULL, now() - interval '2 days', now() - interval '2 days', now() - interval '1 day', NULL),
+(12, 13, 'PCD_NON_DRIVER', 'AUTISM', 'DRAFT', NULL, NULL, NULL, NULL, NULL, NULL, NULL, now() - interval '1 day', now() - interval '1 day', now() - interval '1 day', NULL),
+(13, 14, 'PCD_DRIVER', 'PHYSICAL', 'IN_PROGRESS', NULL, NULL, NULL, 'Chevrolet Onix LT 1.0', 89990.00, current_date + 75, NULL, now() - interval '20 days', now() - interval '20 days', now() - interval '12 days', NULL),
+(14, 15, 'PCD_NON_DRIVER', 'DOWN_SYNDROME', 'IN_PROGRESS', NULL, NULL, NULL, 'Renault Kardian Evolution', 112990.00, current_date + 60, NULL, now() - interval '15 days', now() - interval '15 days', now() - interval '1 day', NULL),
+(15, 16, 'PCD_NON_DRIVER', 'PHYSICAL', 'IN_PROGRESS', NULL, NULL, NULL, 'Volkswagen Polo Track', 84990.00, current_date + 45, NULL, now() - interval '25 days', now() - interval '25 days', now() - interval '13 days', NULL),
+(16, 17, 'PCD_DRIVER', 'PHYSICAL', 'BLOCKED', NULL, NULL, NULL, 'Fiat Cronos Drive 1.3', 92990.00, current_date + 50, NULL, now() - interval '12 days', now() - interval '12 days', now() - interval '5 days', NULL),
+(17, 18, 'PCD_NON_DRIVER', 'VISUAL', 'BLOCKED', NULL, NULL, NULL, 'Hyundai HB20 Comfort 1.0', 89990.00, current_date + 40, NULL, now() - interval '6 days', now() - interval '6 days', now() - interval '3 days', NULL);
 
 INSERT INTO condutor_autorizado (id, processo_id, usuario_id, posicao, nome, cpf, cnh_numero, cnh_validade, parentesco, criado_em) VALUES
 (1, 6, NULL, 1, 'Isabelly Melo Oliveira', '35086283027', '63795156283', current_date + 1825, 'SPOUSE', now() - interval '29 days'),
@@ -241,7 +183,6 @@ ORDER BY p.id;
 SELECT setval(pg_get_serial_sequence('tipo_documento', 'id'), max(id)) FROM tipo_documento;
 SELECT setval(pg_get_serial_sequence('etapa', 'id'), max(id)) FROM etapa;
 SELECT setval(pg_get_serial_sequence('usuario', 'id'), max(id)) FROM usuario;
-SELECT setval(pg_get_serial_sequence('quiz', 'id'), max(id)) FROM quiz;
 SELECT setval(pg_get_serial_sequence('processo', 'id'), max(id)) FROM processo;
 SELECT setval(pg_get_serial_sequence('condutor_autorizado', 'id'), max(id)) FROM condutor_autorizado;
 

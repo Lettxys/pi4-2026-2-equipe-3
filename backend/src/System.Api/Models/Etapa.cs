@@ -13,6 +13,5 @@ public class Etapa
     public Orgao? Orgao { get; set; }
     public string ExplicacaoSimplificada { get; set; } = null!;
 
-    public List<EtapaAcao> Acoes { get; set; } = [];
     public List<EtapaDocumento> DocumentosExigidos { get; set; } = [];
 }
